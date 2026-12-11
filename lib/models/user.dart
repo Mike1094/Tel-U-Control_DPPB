@@ -59,7 +59,8 @@ class User {
     };
   }
 
-  bool get isAdmin => role == 'admin';
-  bool get isSatpam => role == 'satpam';
-  bool get isCivitas => role == 'civitas';
+  bool get isAdmin => role?.toLowerCase() == 'admin';
+  bool get isSatpam => role?.toLowerCase() == 'satpam';
+  bool get isCivitas => role?.toLowerCase() == 'civitas';
+  bool get isWarga => role?.toLowerCase() == 'warga';
 }

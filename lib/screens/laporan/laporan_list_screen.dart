@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/laporan.dart';
+import '../../models/user.dart';
+import '../../services/auth_service.dart';
 import '../../services/laporan_service.dart';
-import 'laporan_form_screen.dart';
 import 'laporan_detail_screen.dart';
+import 'laporan_form_screen.dart';
+import 'satpam_laporan_dashboard_view.dart';
 
 class LaporanListScreen extends StatefulWidget {
   const LaporanListScreen({super.key});
@@ -13,34 +16,60 @@ class LaporanListScreen extends StatefulWidget {
 }
 
 class _LaporanListScreenState extends State<LaporanListScreen> {
+  User? _currentUser;
   List<Laporan> _laporanList = [];
   bool _isLoading = true;
   String? _error;
 
+  bool get _isSatpam => _currentUser?.isSatpam == true;
+
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _initAndLoad();
+  }
+
+  Future<void> _initAndLoad() async {
+    final cached = await AuthService.getCachedUser();
+    if (!mounted) return;
+    if (cached != null) {
+      setState(() => _currentUser = cached);
+    }
+    await _loadData();
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
+    final userFuture = AuthService.resolveCurrentUser();
+    List<Laporan>? fetchedReports;
+    String? reportsError;
+
     try {
-      final data = await LaporanService.getAll();
-      setState(() {
-        _laporanList = data;
-        _isLoading = false;
-      });
+      fetchedReports = await LaporanService.getAll();
     } catch (e) {
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _isLoading = false;
-      });
+      reportsError = e.toString().replaceFirst('Exception: ', '');
     }
+
+    final resolvedUser = await userFuture;
+    if (!mounted) return;
+
+    setState(() {
+      if (resolvedUser != null) {
+        _currentUser = resolvedUser;
+      }
+      if (fetchedReports != null) {
+        _laporanList = fetchedReports;
+        _error = null;
+      } else {
+        _error = reportsError;
+      }
+      _isLoading = false;
+    });
   }
 
   Future<void> _deleteLaporan(Laporan laporan) async {
@@ -93,6 +122,41 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isSatpam) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Dashboard Kerusakan (Satpam)'),
+          backgroundColor: const Color(0xFFE4002B),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Muat Ulang',
+              onPressed: _loadData,
+            ),
+          ],
+        ),
+        body: SatpamLaporanDashboardView(
+          liveReports: _laporanList,
+          isLoading: _isLoading,
+          apiError: _error,
+          onRefresh: _loadData,
+          onOpenLaporanDetail: (laporan) async {
+            final result = await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => LaporanDetailScreen(laporan: laporan),
+              ),
+            );
+            if (result == true) {
+              _loadData();
+            }
+          },
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Laporan Kerusakan'),
@@ -328,9 +392,14 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
       case 'pending':
       case 'menunggu':
         return Colors.orange;
+      case 'validated':
+      case 'tervalidasi':
+        return Colors.blue;
+      case 'in_progress':
       case 'proses':
       case 'diproses':
-        return Colors.blue;
+        return Colors.indigo;
+      case 'completed':
       case 'selesai':
       case 'done':
         return Colors.green;
