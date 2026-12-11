@@ -168,6 +168,7 @@ class SvmDashboardDataset {
   final Map<SvmUrgency, int> urgencyCounts;
   final Map<String, int> categoryCounts;
   final Map<String, int> statusCounts;
+  final Map<String, int> liveStatusCounts;
   final int liveCount;
   final int dummyCount;
   final SvmSlaSummary slaSummary;
@@ -178,6 +179,7 @@ class SvmDashboardDataset {
     required this.urgencyCounts,
     required this.categoryCounts,
     required this.statusCounts,
+    required this.liveStatusCounts,
     required this.liveCount,
     required this.dummyCount,
     required this.slaSummary,

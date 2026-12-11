@@ -322,6 +322,14 @@ class SvmMockClassifier {
   }) {
     final currentTime = now ?? DateTime.now();
     final tickets = <SvmTicket>[];
+    final liveStatusCounts = <String, int>{
+      'total': liveReports.length,
+      'pending': 0,
+      'validated': 0,
+      'in_progress': 0,
+      'completed': 0,
+      'rejected': 0,
+    };
 
     for (var i = 0; i < liveReports.length; i++) {
       final report = liveReports[i];
@@ -330,6 +338,10 @@ class SvmMockClassifier {
           report.createdAt ?? currentTime.subtract(const Duration(minutes: 20));
       final deadline = createdAt.add(Duration(hours: cls.urgency.slaHours));
       final normalizedStatus = normalizeStatus(report.status);
+      if (liveStatusCounts.containsKey(normalizedStatus)) {
+        liveStatusCounts[normalizedStatus] =
+            liveStatusCounts[normalizedStatus]! + 1;
+      }
       final timing = _computeSlaTiming(
         createdAt,
         deadline,
@@ -461,6 +473,7 @@ class SvmMockClassifier {
       urgencyCounts: urgencyCounts,
       categoryCounts: categoryCounts,
       statusCounts: statusCounts,
+      liveStatusCounts: liveStatusCounts,
       liveCount: liveReports.length,
       dummyCount: _dummySeeds.length,
       slaSummary: SvmSlaSummary(

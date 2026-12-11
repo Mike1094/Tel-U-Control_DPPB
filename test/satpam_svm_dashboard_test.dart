@@ -77,6 +77,14 @@ void main() {
       expect(dataset.statusCounts['total'], 10);
       expect(dataset.statusCounts['pending'], 4);
       expect(dataset.statusCounts['completed'], 2);
+      expect(dataset.liveStatusCounts, {
+        'total': 2,
+        'pending': 1,
+        'validated': 0,
+        'in_progress': 0,
+        'completed': 1,
+        'rejected': 0,
+      });
 
       // Live critical ticket should appear before dummy critical tickets
       expect(dataset.allTickets.first.ticketCode, 'TKT-DB-042');
@@ -127,6 +135,7 @@ void main() {
     Widget buildTestHarness({
       required ThemeMode themeMode,
       SvmDashboardRole roleMode = SvmDashboardRole.satpam,
+      List<Laporan> liveReports = const [],
     }) {
       return MaterialApp(
         themeMode: themeMode,
@@ -160,7 +169,7 @@ void main() {
           ),
           body: SatpamLaporanDashboardView(
             roleMode: roleMode,
-            liveReports: const [],
+            liveReports: liveReports,
             isLoading: false,
             apiError: null,
             onRefresh: () async {},
@@ -182,6 +191,15 @@ void main() {
 
         expect(find.text('Mode Monitoring Satpam'), findsOneWidget);
         expect(find.text('Statistik Laporan Kerusakan'), findsOneWidget);
+        expect(
+          find.text('Data Aktual Database MySQL (Terpisah dari Simulasi SVM)'),
+          findsOneWidget,
+        );
+        expect(find.text('0 Aktual'), findsOneWidget);
+        expect(
+          find.text('Analisis Machine Learning (Simulasi SVM & SLA)'),
+          findsOneWidget,
+        );
         expect(find.text('Peringatan Darurat SVM & SLA Lapangan'), findsOneWidget);
         expect(find.text('Distribusi Kategori Kerusakan (SVM)'), findsOneWidget);
 
@@ -246,6 +264,15 @@ void main() {
         expect(find.text('Mode Monitoring Admin'), findsOneWidget);
         expect(find.text('Statistik Laporan Kerusakan'), findsOneWidget);
         expect(
+          find.text('Data Aktual Database MySQL (Terpisah dari Simulasi SVM)'),
+          findsOneWidget,
+        );
+        expect(find.text('0 Aktual'), findsOneWidget);
+        expect(
+          find.text('Analisis Machine Learning (Simulasi SVM & SLA)'),
+          findsOneWidget,
+        );
+        expect(
           find.text('Engine Klasifikasi SVM & Monitoring SLA'),
           findsOneWidget,
         );
@@ -300,5 +327,52 @@ void main() {
       expect(find.text('TKT-SVM-101'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'displays actual MySQL counts separately when live reports exist',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final liveReports = [
+          Laporan(
+            id: 1,
+            judul: 'Kabel Korslet Ruang Lab',
+            lokasi: 'Gedung TULT',
+            deskripsi: 'Percikan api kabel listrik',
+            status: 'pending',
+            pelapor: 'Siti',
+            createdAt: DateTime(2026, 12, 11, 10, 0),
+          ),
+          Laporan(
+            id: 2,
+            judul: 'Kursi Rusak Ringan',
+            lokasi: 'Gedung GKU',
+            deskripsi: 'Kursi patah sandaran',
+            status: 'completed',
+            pelapor: 'Budi',
+            createdAt: DateTime(2026, 12, 11, 9, 0),
+          ),
+        ];
+
+        await tester.pumpWidget(
+          buildTestHarness(
+            themeMode: ThemeMode.light,
+            roleMode: SvmDashboardRole.admin,
+            liveReports: liveReports,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 Aktual'), findsOneWidget);
+        expect(
+          find.text('Data Aktual: 2 Laporan · Simulasi SVM: 8 Tiket'),
+          findsOneWidget,
+        );
+        expect(find.text('TKT-DB-001'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

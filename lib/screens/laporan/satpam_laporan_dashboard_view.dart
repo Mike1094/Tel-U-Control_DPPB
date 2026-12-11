@@ -202,7 +202,14 @@ class _SatpamLaporanDashboardViewState
                         const SizedBox(height: 12),
                       ],
                       _buildReportStatsCard(context, dataset, isDark),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
+                      _buildSectionTitle(
+                        'Analisis Machine Learning (Simulasi SVM & SLA)',
+                        subtitle:
+                            'Hybrid ${dataset.liveCount} laporan aktual + ${dataset.dummyCount} tiket simulasi uji',
+                        isDark: isDark,
+                      ),
+                      const SizedBox(height: 10),
                       _buildEmergencySvmBanner(dataset),
                       const SizedBox(height: 16),
                       _buildSectionTitle(
@@ -258,7 +265,6 @@ class _SatpamLaporanDashboardViewState
     SvmDashboardDataset dataset,
     bool isDark,
   ) {
-    final total = dataset.statusCounts['total'] ?? 0;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -310,7 +316,7 @@ class _SatpamLaporanDashboardViewState
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Total $total Laporan (${dataset.liveCount} Aktual · ${dataset.dummyCount} Simulasi SVM)',
+                        'Data Aktual: ${dataset.liveCount} Laporan · Simulasi SVM: ${dataset.dummyCount} Tiket',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.9),
                           fontSize: 12.5,
@@ -379,9 +385,13 @@ class _SatpamLaporanDashboardViewState
     SvmDashboardDataset dataset,
     bool isDark,
   ) {
-    final counts = dataset.statusCounts;
+    final counts = dataset.liveStatusCounts;
     final total = counts['total'] ?? 0;
     final rejected = counts['rejected'] ?? 0;
+    final hasError = widget.apiError != null;
+    final badgeColor = hasError
+        ? Colors.grey
+        : (isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D));
 
     final statItems = [
       (
@@ -420,30 +430,47 @@ class _SatpamLaporanDashboardViewState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text(
-                    'Statistik Laporan Kerusakan',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Statistik Laporan Kerusakan',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        hasError
+                            ? 'Gagal memuat data MySQL — cek koneksi server'
+                            : 'Data Aktual Database MySQL (Terpisah dari Simulasi SVM)',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isDark ? Colors.grey[400] : Colors.grey[600],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _teluRed.withValues(alpha: 0.12),
+                    color: badgeColor.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    '$total Total',
-                    style: const TextStyle(
+                    '$total Aktual',
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: _teluRed,
+                      color: badgeColor,
                     ),
                   ),
                 ),
