@@ -22,6 +22,8 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
   String? _error;
 
   bool get _isSatpam => _currentUser?.isSatpam == true;
+  bool get _isAdmin => _currentUser?.isAdmin == true;
+  bool get _showSvmDashboard => _isSatpam || _isAdmin;
 
   @override
   void initState() {
@@ -122,10 +124,14 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isSatpam) {
+    if (_showSvmDashboard) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Dashboard Kerusakan (Satpam)'),
+          title: Text(
+            _isAdmin
+                ? 'Dashboard Kerusakan (Admin)'
+                : 'Dashboard Kerusakan (Satpam)',
+          ),
           backgroundColor: const Color(0xFFE4002B),
           foregroundColor: Colors.white,
           elevation: 0,
@@ -138,6 +144,8 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
           ],
         ),
         body: SatpamLaporanDashboardView(
+          roleMode:
+              _isAdmin ? SvmDashboardRole.admin : SvmDashboardRole.satpam,
           liveReports: _laporanList,
           isLoading: _isLoading,
           apiError: _error,
@@ -154,6 +162,23 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
             }
           },
         ),
+        floatingActionButton: _isAdmin
+            ? FloatingActionButton(
+                onPressed: () async {
+                  final result = await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LaporanFormScreen(),
+                    ),
+                  );
+                  if (result == true) {
+                    _loadData();
+                  }
+                },
+                backgroundColor: const Color(0xFFE4002B),
+                child: const Icon(Icons.add, color: Colors.white),
+              )
+            : null,
       );
     }
 

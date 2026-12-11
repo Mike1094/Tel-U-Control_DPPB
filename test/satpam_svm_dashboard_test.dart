@@ -94,7 +94,8 @@ void main() {
       );
     });
 
-    test('User.isSatpam handles case-insensitive role matching', () {
+    test('User.isSatpam and User.isAdmin handle case-insensitive role matching',
+        () {
       expect(
         User(id: 1, name: 'S', email: 's@telkom.id', role: 'satpam').isSatpam,
         isTrue,
@@ -107,11 +108,26 @@ void main() {
         User(id: 3, name: 'C', email: 'c@telkom.id', role: 'civitas').isSatpam,
         isFalse,
       );
+      expect(
+        User(id: 4, name: 'A', email: 'a@telkom.id', role: 'admin').isAdmin,
+        isTrue,
+      );
+      expect(
+        User(id: 5, name: 'A2', email: 'a2@telkom.id', role: 'Admin').isAdmin,
+        isTrue,
+      );
+      expect(
+        User(id: 6, name: 'S', email: 's@telkom.id', role: 'satpam').isAdmin,
+        isFalse,
+      );
     });
   });
 
   group('SatpamLaporanDashboardView widget tests', () {
-    Widget buildTestHarness({required ThemeMode themeMode}) {
+    Widget buildTestHarness({
+      required ThemeMode themeMode,
+      SvmDashboardRole roleMode = SvmDashboardRole.satpam,
+    }) {
       return MaterialApp(
         themeMode: themeMode,
         theme: ThemeData(
@@ -134,11 +150,16 @@ void main() {
         ),
         home: Scaffold(
           appBar: AppBar(
-            title: const Text('Dashboard Kerusakan (Satpam)'),
+            title: Text(
+              roleMode == SvmDashboardRole.admin
+                  ? 'Dashboard Kerusakan (Admin)'
+                  : 'Dashboard Kerusakan (Satpam)',
+            ),
             backgroundColor: const Color(0xFFE4002B),
             foregroundColor: Colors.white,
           ),
           body: SatpamLaporanDashboardView(
+            roleMode: roleMode,
             liveReports: const [],
             isLoading: false,
             apiError: null,
@@ -203,6 +224,79 @@ void main() {
 
       expect(find.text('Statistik Laporan Kerusakan'), findsOneWidget);
       expect(find.text('Peringatan Darurat SVM & SLA Lapangan'), findsOneWidget);
+      expect(find.text('TKT-SVM-101'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'Admin mode renders all tickets by default, filters priority, and opens bottom sheet in Light Mode',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          buildTestHarness(
+            themeMode: ThemeMode.light,
+            roleMode: SvmDashboardRole.admin,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Mode Monitoring Admin'), findsOneWidget);
+        expect(find.text('Statistik Laporan Kerusakan'), findsOneWidget);
+        expect(
+          find.text('Engine Klasifikasi SVM & Monitoring SLA'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Antrean Prioritas SVM & Monitoring SLA'),
+          findsOneWidget,
+        );
+
+        // Admin defaults to 'Semua': shows both Critical TKT-SVM-101 and Low TKT-SVM-107
+        expect(find.text('TKT-SVM-101'), findsOneWidget);
+        expect(find.text('TKT-SVM-107'), findsOneWidget);
+
+        // Tap 'Prioritas Darurat (4)' filter chip to filter out Low ticket TKT-SVM-107
+        final priorityChipFinder = find.text('Prioritas Darurat (4)');
+        await tester.ensureVisible(priorityChipFinder);
+        await tester.tap(priorityChipFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('TKT-SVM-101'), findsOneWidget);
+        expect(find.text('TKT-SVM-107'), findsNothing);
+
+        // Tap dummy ticket TKT-SVM-101 to open bottom sheet without overflow
+        final ticketFinder = find.text('TKT-SVM-101');
+        await tester.ensureVisible(ticketFinder);
+        await tester.tap(ticketFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Panduan Pengamanan Lapangan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Admin mode renders cleanly without overflow in Dark Mode',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        buildTestHarness(
+          themeMode: ThemeMode.dark,
+          roleMode: SvmDashboardRole.admin,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mode Monitoring Admin'), findsOneWidget);
+      expect(
+        find.text('Engine Klasifikasi SVM & Monitoring SLA'),
+        findsOneWidget,
+      );
       expect(find.text('TKT-SVM-101'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

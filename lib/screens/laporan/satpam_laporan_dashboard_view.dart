@@ -4,6 +4,11 @@ import '../../models/laporan.dart';
 import '../../models/svm_ticket.dart';
 import '../../services/svm_mock_classifier.dart';
 
+enum SvmDashboardRole {
+  satpam,
+  admin,
+}
+
 enum SatpamTicketFilter {
   priority,
   critical,
@@ -15,8 +20,9 @@ enum SatpamTicketFilter {
 }
 
 /// Tampilan Dashboard Statistik & Simulasi Machine Learning (TF-IDF + LinearSVC & SLA)
-/// khusus role Satpam pada menu Pelaporan Kerusakan Fasilitas.
+/// untuk role Satpam dan Admin pada menu Pelaporan Kerusakan Fasilitas.
 class SatpamLaporanDashboardView extends StatefulWidget {
+  final SvmDashboardRole roleMode;
   final List<Laporan> liveReports;
   final bool isLoading;
   final String? apiError;
@@ -25,6 +31,7 @@ class SatpamLaporanDashboardView extends StatefulWidget {
 
   const SatpamLaporanDashboardView({
     super.key,
+    this.roleMode = SvmDashboardRole.satpam,
     required this.liveReports,
     required this.isLoading,
     required this.apiError,
@@ -42,7 +49,25 @@ class _SatpamLaporanDashboardViewState
   static const Color _teluRed = Color(0xFFE4002B);
   static const Color _teluRedDark = Color(0xFFB80024);
 
-  SatpamTicketFilter _selectedFilter = SatpamTicketFilter.priority;
+  late SatpamTicketFilter _selectedFilter;
+
+  bool get _isAdmin => widget.roleMode == SvmDashboardRole.admin;
+  SatpamTicketFilter get _defaultFilter =>
+      _isAdmin ? SatpamTicketFilter.all : SatpamTicketFilter.priority;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedFilter = _defaultFilter;
+  }
+
+  @override
+  void didUpdateWidget(covariant SatpamLaporanDashboardView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.roleMode != widget.roleMode) {
+      _selectedFilter = _defaultFilter;
+    }
+  }
 
   String _fmtPct(double value) => value.toStringAsFixed(1).replaceAll('.', ',');
 
@@ -164,7 +189,7 @@ class _SatpamLaporanDashboardViewState
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 900),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, _isAdmin ? 84 : 28),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -191,9 +216,12 @@ class _SatpamLaporanDashboardViewState
                       _buildCategoryDistributionCard(dataset, isDark),
                       const SizedBox(height: 18),
                       _buildSectionTitle(
-                        'Pantauan Klasifikasi SVM & SLA Lapangan',
-                        subtitle:
-                            'Prioritas hasil deteksi TF-IDF + LinearSVC beserta panduan Satpam',
+                        _isAdmin
+                            ? 'Antrean Prioritas SVM & Monitoring SLA'
+                            : 'Pantauan Klasifikasi SVM & SLA Lapangan',
+                        subtitle: _isAdmin
+                            ? 'Urutan tiket otomatis TF-IDF + LinearSVC beserta unit penugasan'
+                            : 'Prioritas hasil deteksi TF-IDF + LinearSVC beserta panduan Satpam',
                         isDark: isDark,
                       ),
                       const SizedBox(height: 10),
@@ -259,8 +287,8 @@ class _SatpamLaporanDashboardViewState
                     color: Colors.white.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
-                    Icons.security,
+                  child: Icon(
+                    _isAdmin ? Icons.admin_panel_settings : Icons.security,
                     color: Colors.white,
                     size: 24,
                   ),
@@ -270,9 +298,11 @@ class _SatpamLaporanDashboardViewState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Mode Monitoring Satpam',
-                        style: TextStyle(
+                      Text(
+                        _isAdmin
+                            ? 'Mode Monitoring Admin'
+                            : 'Mode Monitoring Satpam',
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -603,9 +633,11 @@ class _SatpamLaporanDashboardViewState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Peringatan Darurat SVM & SLA Lapangan',
-                      style: TextStyle(
+                    Text(
+                      _isAdmin
+                          ? 'Engine Klasifikasi SVM & Monitoring SLA'
+                          : 'Peringatan Darurat SVM & SLA Lapangan',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -613,7 +645,9 @@ class _SatpamLaporanDashboardViewState
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Terdeteksi $critCount laporan Critical (SLA <= 4 Jam) dan $highCount laporan High (SLA <= 24 Jam) oleh model TF-IDF + LinearSVC.',
+                      _isAdmin
+                          ? 'Terdeteksi $critCount laporan Critical (SLA <= 4 Jam) dan $highCount laporan High (SLA <= 24 Jam) oleh model TF-IDF + LinearSVC OvR.'
+                          : 'Terdeteksi $critCount laporan Critical (SLA <= 4 Jam) dan $highCount laporan High (SLA <= 24 Jam) oleh model TF-IDF + LinearSVC.',
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.92),
                         fontSize: 12.5,
@@ -808,7 +842,7 @@ class _SatpamLaporanDashboardViewState
         onTap: () {
           setState(() {
             _selectedFilter = _selectedFilter == targetFilter
-                ? SatpamTicketFilter.priority
+                ? _defaultFilter
                 : targetFilter;
           });
         },
@@ -1392,11 +1426,17 @@ class _SatpamLaporanDashboardViewState
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.shield_outlined, size: 16, color: urgColor),
+                    Icon(
+                      _isAdmin
+                          ? Icons.assignment_ind_outlined
+                          : Icons.shield_outlined,
+                      size: 16,
+                      color: urgColor,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        ticket.fieldInstruction,
+                        _isAdmin ? ticket.autoAssign : ticket.fieldInstruction,
                         style: TextStyle(
                           fontSize: 11.5,
                           height: 1.35,
