@@ -28,7 +28,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
     {
       'name': 'Production Server',
       'url': ApiConfig.defaultProductionUrl,
-      'description': 'Server Dosen (Online)',
+      'description': 'Domain telucontrol.sikc.my.id',
     },
     {
       'name': 'Local Development',

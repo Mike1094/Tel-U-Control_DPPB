@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:telu_control/config/api_config.dart';
 import 'package:telu_control/config/app_theme.dart';
 import 'package:telu_control/models/laporan.dart';
 import 'package:telu_control/models/lost_found.dart';
@@ -12,6 +13,7 @@ import 'package:telu_control/screens/lost_found/lost_found_detail_screen.dart';
 import 'package:telu_control/screens/lost_found/lost_found_form_screen.dart';
 import 'package:telu_control/screens/settings/settings_screen.dart';
 import 'package:telu_control/services/theme_provider.dart';
+import 'package:telu_control/widgets/api_settings_dialog.dart';
 
 Future<void> _pumpRedesignedScreen(
   WidgetTester tester, {
@@ -173,4 +175,37 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'ApiSettingsDialog & ApiConfig menggunakan domain telucontrol.sikc.my.id untuk Production Server',
+    (tester) async {
+      expect(
+        ApiConfig.defaultProductionUrl,
+        'https://telucontrol.sikc.my.id/api/v1',
+      );
+
+      SharedPreferences.setMockInitialValues({});
+      await ApiConfig.setBaseUrl(ApiConfig.defaultProductionUrl);
+      expect(ApiConfig.isProductionServer(), isTrue);
+
+      await _pumpRedesignedScreen(
+        tester,
+        child: const Scaffold(body: ApiSettingsDialog()),
+      );
+
+      expect(find.text('Production Server'), findsOneWidget);
+      expect(find.text('Domain telucontrol.sikc.my.id'), findsOneWidget);
+      expect(find.text('Server Dosen (Online)'), findsNothing);
+
+      await tester.tap(find.text('Domain telucontrol.sikc.my.id'));
+      await tester.pump();
+
+      final textField = tester.widget<TextField>(find.byType(TextField));
+      expect(
+        textField.controller?.text,
+        'https://telucontrol.sikc.my.id/api/v1',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

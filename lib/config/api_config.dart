@@ -6,7 +6,7 @@ class ApiConfig {
   static const String _baseUrlKey = 'api_base_url';
   
   // Default URLs for quick selection
-  static const String defaultProductionUrl = 'https://teluhub.sisteminformasikotacerdas.id/api/v1';
+  static const String defaultProductionUrl = 'https://telucontrol.sikc.my.id/api/v1';
   static const String defaultLocalUrl = 'http://192.168.0.100/tubes/public/api/v1';
   
   // Cached base URL
@@ -53,7 +53,7 @@ class ApiConfig {
   
   /// Check if currently using production server
   static bool isProductionServer() {
-    return baseUrl.contains('teluhub.sisteminformasikotacerdas.id');
+    return baseUrl.contains('telucontrol.sikc.my.id');
   }
   
   /// Get the storage base URL for images
