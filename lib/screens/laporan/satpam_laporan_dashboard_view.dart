@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../config/app_theme.dart';
 import '../../models/laporan.dart';
 import '../../models/svm_ticket.dart';
 import '../../services/svm_mock_classifier.dart';
@@ -46,8 +47,8 @@ class SatpamLaporanDashboardView extends StatefulWidget {
 
 class _SatpamLaporanDashboardViewState
     extends State<SatpamLaporanDashboardView> {
-  static const Color _teluRed = Color(0xFFE4002B);
-  static const Color _teluRedDark = Color(0xFFB80024);
+  static const Color _teluRed = AppColors.primary;
+  static const Color _teluRedDark = AppColors.accent;
 
   late SatpamTicketFilter _selectedFilter;
 
@@ -269,15 +270,15 @@ class _SatpamLaporanDashboardViewState
       width: double.infinity,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFFB80024), Color(0xFF7F1D1D)]
+              ? const [_teluRedDark, Color(0xFF7F1D1D)]
               : const [_teluRed, _teluRedDark],
         ),
         borderRadius: const BorderRadius.only(
-          bottomLeft: Radius.circular(24),
-          bottomRight: Radius.circular(24),
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
         ),
       ),
       child: Center(
@@ -420,10 +421,12 @@ class _SatpamLaporanDashboardViewState
       ),
     ];
 
-    return Card(
-      elevation: 2,
-      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -854,7 +857,7 @@ class _SatpamLaporanDashboardViewState
     return Card(
       elevation: isSelected ? 4 : 1.5,
       margin: EdgeInsets.zero,
-      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      color: Theme.of(context).cardColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
@@ -944,10 +947,12 @@ class _SatpamLaporanDashboardViewState
   ) {
     final total = dataset.allTickets.isEmpty ? 1 : dataset.allTickets.length;
 
-    return Card(
-      elevation: 2,
-      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1118,8 +1123,7 @@ class _SatpamLaporanDashboardViewState
                 setState(() => _selectedFilter = filters[i].filter);
               },
               selectedColor: _teluRed,
-              backgroundColor:
-                  isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              backgroundColor: Theme.of(context).cardColor,
               labelStyle: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -1141,7 +1145,7 @@ class _SatpamLaporanDashboardViewState
 
   Widget _buildEmptyFilteredState(bool isDark) {
     return Card(
-      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      color: Theme.of(context).cardColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -1178,13 +1182,16 @@ class _SatpamLaporanDashboardViewState
     final sourceCol = ticket.isLive ? Colors.green : Colors.indigo;
     final barColor = ticket.status == 'completed' ? Colors.green : urgColor;
 
-    return Card(
-      elevation: 2,
-      margin: EdgeInsets.zero,
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
       clipBehavior: Clip.antiAlias,
-      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: InkWell(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
         onTap: () {
           if (ticket.sourceLaporan != null) {
             widget.onOpenLaporanDetail(ticket.sourceLaporan!);
@@ -1497,6 +1504,7 @@ class _SatpamLaporanDashboardViewState
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -1508,9 +1516,9 @@ class _SatpamLaporanDashboardViewState
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      backgroundColor: Theme.of(context).cardColor,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetCtx) {
         return SafeArea(

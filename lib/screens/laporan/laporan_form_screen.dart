@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../config/app_theme.dart';
 import '../../models/laporan.dart';
 import '../../services/laporan_service.dart';
+import '../../widgets/app_text_field.dart';
+import '../../widgets/gradient_button.dart';
 
 class LaporanFormScreen extends StatefulWidget {
   final Laporan? laporan;
@@ -65,7 +68,7 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
                   ? 'Laporan berhasil diperbarui'
                   : 'Laporan berhasil dibuat',
             ),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.success,
           ),
         );
         Navigator.pop(context, true);
@@ -75,7 +78,7 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -88,12 +91,15 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(isEdit ? 'Edit Laporan' : 'Laporan Baru'),
-        backgroundColor: const Color(0xFFE4002B),
         foregroundColor: Colors.white,
-        elevation: 0,
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(gradient: AppColors.mainGradient),
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -102,144 +108,86 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Card
-              Card(
-                elevation: 0,
-                color: Colors.orange.withValues(alpha: 0.1),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Icon(Icons.build_circle, color: Colors.orange, size: 32),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Laporan Kerusakan Fasilitas',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            Text(
-                              'Isi form berikut dengan lengkap',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
+                child: const Row(
+                  children: [
+                    Icon(Icons.lightbulb_rounded, color: AppColors.primary),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Tips: cantumkan lokasi gedung & kondisi kerusakan secara spesifik agar cepat ditindaklanjuti.',
+                        style: TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 13,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 24),
-              // Form Fields
-              TextFormField(
-                controller: _judulController,
-                decoration: InputDecoration(
-                  labelText: 'Judul Laporan',
-                  hintText: 'Contoh: AC Ruang 301 Rusak',
-                  prefixIcon: const Icon(Icons.title),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF2C2C2C)
-                      : Colors.grey[50],
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: AppColors.softShadow(isDark),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Judul tidak boleh kosong';
-                  }
-                  return null;
-                },
+                child: Column(
+                  children: [
+                    AppTextField(
+                      controller: _judulController,
+                      label: 'Judul Laporan',
+                      hintText: 'Contoh: AC Ruang 301 Rusak',
+                      icon: Icons.title_rounded,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Judul tidak boleh kosong';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    AppTextField(
+                      controller: _lokasiController,
+                      label: 'Lokasi',
+                      hintText: 'Contoh: Gedung TULT Lantai 3',
+                      icon: Icons.location_on_outlined,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Lokasi tidak boleh kosong';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    AppTextField(
+                      controller: _deskripsiController,
+                      label: 'Deskripsi',
+                      hintText: 'Jelaskan detail kerusakan...',
+                      icon: Icons.notes_rounded,
+                      maxLines: 6,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Deskripsi tidak boleh kosong';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _lokasiController,
-                decoration: InputDecoration(
-                  labelText: 'Lokasi',
-                  hintText: 'Contoh: Gedung A Lantai 3',
-                  prefixIcon: const Icon(Icons.location_on),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF2C2C2C)
-                      : Colors.grey[50],
-                ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Lokasi tidak boleh kosong';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _deskripsiController,
-                maxLines: 5,
-                decoration: InputDecoration(
-                  labelText: 'Deskripsi',
-                  hintText: 'Jelaskan detail kerusakan...',
-                  alignLabelWithHint: true,
-                  prefixIcon: const Padding(
-                    padding: EdgeInsets.only(bottom: 80),
-                    child: Icon(Icons.description),
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF2C2C2C)
-                      : Colors.grey[50],
-                ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Deskripsi tidak boleh kosong';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE4002B),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 4,
-                ),
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : Text(
-                        isEdit ? 'Simpan Perubahan' : 'Kirim Laporan',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+              const SizedBox(height: 28),
+              GradientButton(
+                text: isEdit ? 'Simpan Perubahan' : 'Kirim Laporan',
+                icon: isEdit ? Icons.save_rounded : Icons.send_rounded,
+                isLoading: _isLoading,
+                onPressed: _submit,
               ),
             ],
           ),

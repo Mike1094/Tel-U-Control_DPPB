@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../config/app_theme.dart';
 import '../../models/laporan.dart';
 import '../../services/laporan_service.dart';
+import '../../widgets/curved_gradient_header.dart';
 import 'laporan_form_screen.dart';
 
 class LaporanDetailScreen extends StatelessWidget {
@@ -12,20 +14,26 @@ class LaporanDetailScreen extends StatelessWidget {
   Future<void> _deleteLaporan(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi Hapus'),
-        content: Text('Hapus laporan "${laporan.judul}"?'),
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        icon: const Icon(
+          Icons.delete_forever_rounded,
+          color: AppColors.danger,
+          size: 48,
+        ),
+        title: const Text('Hapus Laporan?'),
+        content: Text(
+          '"${laporan.judul}" akan dihapus permanen.',
+          textAlign: TextAlign.center,
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogCtx, false),
             child: const Text('Batal'),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(dialogCtx, true),
             child: const Text('Hapus'),
           ),
         ],
@@ -39,7 +47,7 @@ class LaporanDetailScreen extends StatelessWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Laporan berhasil dihapus'),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.success,
             ),
           );
           Navigator.pop(context, true);
@@ -49,7 +57,7 @@ class LaporanDetailScreen extends StatelessWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(e.toString().replaceFirst('Exception: ', '')),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -59,210 +67,271 @@ class LaporanDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topPadding = MediaQuery.of(context).padding.top;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final dateFormat = DateFormat('dd MMMM yyyy, HH:mm');
-    
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Detail Laporan'),
-        backgroundColor: const Color(0xFFE4002B),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            onPressed: () async {
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => LaporanFormScreen(laporan: laporan),
+      body: Column(
+        children: [
+          CurvedGradientHeader(
+            padding: EdgeInsets.fromLTRB(12, topPadding + 8, 12, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    HeaderCircleButton(
+                      icon: Icons.arrow_back_rounded,
+                      onTap: () => Navigator.pop(context),
+                    ),
+                    const Spacer(),
+                    HeaderCircleButton(
+                      icon: Icons.edit_rounded,
+                      tooltip: 'Ubah Laporan',
+                      onTap: () async {
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                LaporanFormScreen(laporan: laporan),
+                          ),
+                        );
+                        if (result == true && context.mounted) {
+                          Navigator.pop(context, true);
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    HeaderCircleButton(
+                      icon: Icons.delete_rounded,
+                      tooltip: 'Hapus Laporan',
+                      onTap: () => _deleteLaporan(context),
+                    ),
+                  ],
                 ),
-              );
-              if (result == true && context.mounted) {
-                Navigator.pop(context, true);
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete),
-            onPressed: () => _deleteLaporan(context),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: Color(0xFFE4002B),
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(30),
-                  bottomRight: Radius.circular(30),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.build_circle,
-                      color: Colors.white,
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    laporan.judul,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.location_on, color: Colors.white70, size: 16),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          laporan.lokasi,
-                          style: const TextStyle(color: Colors.white70),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (laporan.id != null)
+                            HeaderPillBadge(text: 'Laporan #${laporan.id}'),
+                          if (laporan.status != null)
+                            HeaderPillBadge(
+                              icon: Icons.flag_rounded,
+                              text: laporan.status!,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        laporan.judul,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 23,
+                          fontWeight: FontWeight.bold,
+                          height: 1.3,
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 15,
+                            color: Colors.white70,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              laporan.lokasi,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_today_rounded,
+                            size: 14,
+                            color: Colors.white70,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              laporan.createdAt != null
+                                  ? dateFormat.format(laporan.createdAt!)
+                                  : '-',
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  if (laporan.status != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        laporan.status!,
-                        style: TextStyle(
-                          color: _getStatusColor(laporan.status!),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
-            // Content
-            Padding(
+          ),
+          Expanded(
+            child: ListView(
               padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildSection(
-                    title: 'Deskripsi',
-                    icon: Icons.description,
-                    child: Text(
-                      laporan.deskripsi,
-                      style: const TextStyle(fontSize: 15, height: 1.6),
-                    ),
+              children: [
+                _buildSectionCard(
+                  context,
+                  isDark: isDark,
+                  icon: Icons.notes_rounded,
+                  title: 'Deskripsi Kerusakan',
+                  child: Text(
+                    laporan.deskripsi,
+                    style: const TextStyle(fontSize: 15.5, height: 1.7),
                   ),
-                  const SizedBox(height: 20),
-                  _buildSection(
-                    title: 'Waktu Pelaporan',
-                    icon: Icons.access_time,
-                    child: Text(
-                      laporan.createdAt != null
-                          ? dateFormat.format(laporan.createdAt!)
-                          : '-',
-                      style: const TextStyle(fontSize: 15),
-                    ),
+                ),
+                const SizedBox(height: 16),
+                _buildSectionCard(
+                  context,
+                  isDark: isDark,
+                  icon: Icons.info_outline_rounded,
+                  title: 'Informasi Laporan',
+                  child: Column(
+                    children: [
+                      _infoRow('Lokasi', laporan.lokasi),
+                      if (laporan.pelapor != null &&
+                          laporan.pelapor!.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _infoRow('Pelapor', laporan.pelapor!),
+                      ],
+                      if (laporan.feedback != null &&
+                          laporan.feedback!.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _infoRow('Catatan Petugas', laporan.feedback!),
+                      ],
+                    ],
                   ),
-                  if (laporan.foto != null && laporan.foto!.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    _buildSection(
-                      title: 'Foto',
-                      icon: Icons.photo,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          laporan.foto!,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Container(
-                              height: 150,
-                              color: Colors.grey[200],
-                              child: const Center(
-                                child: Icon(Icons.broken_image, size: 48, color: Colors.grey),
+                ),
+                if (laporan.foto != null && laporan.foto!.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    context,
+                    isDark: isDark,
+                    icon: Icons.photo_rounded,
+                    title: 'Foto Bukti Kerusakan',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.network(
+                        laporan.foto!,
+                        width: double.infinity,
+                        height: 220,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return const SizedBox(
+                            height: 220,
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: AppColors.primary,
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return const SizedBox(
+                            height: 140,
+                            child: Center(
+                              child: Icon(
+                                Icons.broken_image_rounded,
+                                size: 48,
+                                color: AppColors.textGrey,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+                if (laporan.updatedAt != null) ...[
+                  const SizedBox(height: 16),
+                  Center(
+                    child: Text(
+                      'Terakhir diperbarui: ${dateFormat.format(laporan.updatedAt!)}',
+                      style: const TextStyle(
+                        color: AppColors.textGrey,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildSection({
-    required String title,
+  Widget _buildSectionCard(
+    BuildContext context, {
+    required bool isDark,
     required IconData icon,
+    required String title,
     required Widget child,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 20, color: Colors.grey[600]),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey[600],
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        child,
-      ],
+            ],
+          ),
+          const Divider(height: 28),
+          child,
+        ],
+      ),
     );
   }
 
-  Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'pending':
-      case 'menunggu':
-        return Colors.orange;
-      case 'proses':
-      case 'diproses':
-        return Colors.blue;
-      case 'selesai':
-      case 'done':
-        return Colors.green;
-      case 'ditolak':
-      case 'rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
+  Widget _infoRow(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 112,
+          child: Text(
+            label,
+            style: const TextStyle(color: AppColors.textGrey, fontSize: 13.5),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
   }
 }

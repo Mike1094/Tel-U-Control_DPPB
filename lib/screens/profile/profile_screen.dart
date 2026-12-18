@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../config/api_config.dart';
+import '../../config/app_theme.dart';
 import '../../models/user.dart';
 import '../../services/auth_service.dart';
+import '../../services/theme_provider.dart';
+import '../../widgets/curved_gradient_header.dart';
+import '../../widgets/info_view.dart';
 import '../auth/login_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -28,47 +35,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _error = null;
     });
 
+    final cached = await AuthService.getCachedUser();
+    if (cached != null && mounted) {
+      setState(() => _user = cached);
+    }
+
     try {
       final user = await AuthService.getCurrentUser();
-      setState(() {
-        _user = user;
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _user = user;
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          if (_user == null) {
+            _error = e.toString().replaceFirst('Exception: ', '');
+          }
+          _isLoading = false;
+        });
+      }
     }
   }
 
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi Logout'),
-        content: const Text('Apakah Anda yakin ingin keluar?'),
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        icon: const Icon(
+          Icons.logout_rounded,
+          color: AppColors.danger,
+          size: 46,
+        ),
+        title: const Text('Keluar Akun?'),
+        content: const Text(
+          'Anda perlu login kembali untuk mengakses Tel-U Control.',
+          textAlign: TextAlign.center,
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogCtx, false),
             child: const Text('Batal'),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE4002B),
-              foregroundColor: Colors.white,
-            ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(dialogCtx, true),
             child: const Text('Logout'),
           ),
         ],
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
       await AuthService.logout();
       if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
+        Navigator.pushAndRemoveUntil(
+          context,
           MaterialPageRoute(builder: (_) => const LoginScreen()),
           (route) => false,
         );
@@ -76,305 +101,364 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  String _getRoleDisplayName(String? role) {
-    switch (role?.toLowerCase()) {
-      case 'admin':
-        return 'Administrator';
-      case 'satpam':
-        return 'Satpam';
-      case 'civitas':
-        return 'Civitas Akademika';
-      case 'warga':
-        return 'Warga';
-      default:
-        return role ?? 'User';
-    }
-  }
-
-  Color _getRoleColor(String? role) {
-    switch (role?.toLowerCase()) {
-      case 'admin':
-        return Colors.purple;
-      case 'satpam':
-        return Colors.blue;
-      case 'civitas':
-        return Colors.green;
-      default:
-        return Colors.grey;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    ThemeProvider? themeProvider;
+    try {
+      themeProvider = Provider.of<ThemeProvider>(context);
+    } on ProviderNotFoundException {
+      themeProvider = null;
+    }
+
+    final topPadding = MediaQuery.of(context).padding.top;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final avatarUrl = ApiConfig.getImageUrl(_user?.foto);
+
     return Scaffold(
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
-                      const SizedBox(height: 16),
-                      Text(_error!, style: TextStyle(color: Colors.grey[600])),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: _loadUser,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Coba Lagi'),
+      body: Column(
+        children: [
+          CurvedGradientHeader(
+            padding: EdgeInsets.fromLTRB(20, topPadding + 14, 20, 28),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    if (Navigator.canPop(context)) ...[
+                      HeaderCircleButton(
+                        icon: Icons.arrow_back_rounded,
+                        onTap: () => Navigator.pop(context),
                       ),
+                      const SizedBox(width: 10),
                     ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _loadUser,
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: Column(
-                      children: [
-                        // Header with gradient
-                        Container(
-                          width: double.infinity,
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Color(0xFFE4002B),
-                                Color(0xFFB80024),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.only(
-                              bottomLeft: Radius.circular(30),
-                              bottomRight: Radius.circular(30),
-                            ),
-                          ),
-                          child: SafeArea(
-                            child: Stack(
-                              children: [
-                                // Settings button in top-right corner
-                                Positioned(
-                                  top: 8,
-                                  right: 8,
-                                  child: IconButton(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => const SettingsScreen(),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(
-                                      Icons.settings,
-                                      color: Colors.white,
-                                      size: 28,
-                                    ),
-                                    tooltip: 'Pengaturan',
-                                  ),
-                                ),
-                                // Profile content - centered
-                                Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      children: [
-                                        const SizedBox(height: 20),
-                                        // Profile Picture
-                                      Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: Colors.white,
-                                            width: 3,
-                                          ),
-                                        ),
-                                        child: CircleAvatar(
-                                          radius: 50,
-                                          backgroundColor: Colors.white,
-                                          backgroundImage: _user?.foto != null
-                                              ? NetworkImage(_user!.foto!)
-                                              : null,
-                                          child: _user?.foto == null
-                                              ? Text(
-                                                  _user?.name.isNotEmpty == true
-                                                      ? _user!.name[0].toUpperCase()
-                                                      : '?',
-                                                  style: const TextStyle(
-                                                    fontSize: 40,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Color(0xFFE4002B),
-                                                  ),
-                                                )
-                                              : null,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      // Name
-                                      Text(
-                                        _user?.name ?? 'Unknown',
-                                        style: const TextStyle(
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      // Role Badge
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(20),
-                                        ),
-                                        child: Text(
-                                          _getRoleDisplayName(_user?.role),
-                                          style: TextStyle(
-                                            color: _getRoleColor(_user?.role),
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 20),
-                                    ],
-                                  ),
-                                ),
-                                ),
-                              ],
-                            ),
-                          ),
+                    const Expanded(
+                      child: Text(
+                        'Profil Saya',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
                         ),
-                        // Info Cards
-                        Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            children: [
-                              _buildInfoCard(
-                                icon: Icons.email,
-                                label: 'Email',
-                                value: _user?.email ?? '-',
-                              ),
-                              const SizedBox(height: 12),
-                              if (_user?.phone != null) ...[
-                                _buildInfoCard(
-                                  icon: Icons.phone,
-                                  label: 'Telepon',
-                                  value: _user!.phone!,
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              if (_user?.nimNip != null) ...[
-                                _buildInfoCard(
-                                  icon: Icons.badge,
-                                  label: 'NIM/NIP',
-                                  value: _user!.nimNip!,
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              if (_user?.subRole != null) ...[
-                                _buildInfoCard(
-                                  icon: Icons.school,
-                                  label: 'Status',
-                                  value: _user!.subRole == 'dosen' ? 'Dosen' : 'Mahasiswa',
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              _buildInfoCard(
-                                icon: Icons.calendar_today,
-                                label: 'Bergabung',
-                                value: _user?.createdAt != null
-                                    ? '${_user!.createdAt!.day}/${_user!.createdAt!.month}/${_user!.createdAt!.year}'
-                                    : '-',
-                              ),
-                              const SizedBox(height: 32),
-                              // Logout Button
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: _logout,
-                                  icon: const Icon(Icons.logout),
-                                  label: const Text('Logout'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.red[50],
-                                    foregroundColor: Colors.red,
-                                    padding: const EdgeInsets.symmetric(vertical: 16),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
+                    if (themeProvider != null) ...[
+                      HeaderCircleButton(
+                        icon: isDark
+                            ? Icons.light_mode_rounded
+                            : Icons.dark_mode_rounded,
+                        tooltip: isDark ? 'Mode Terang' : 'Mode Gelap',
+                        onTap: themeProvider.toggleDarkMode,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    HeaderCircleButton(
+                      icon: Icons.settings_rounded,
+                      tooltip: 'Pengaturan',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SettingsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  width: 86,
+                  height: 86,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: 0.2),
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                  child: ClipOval(
+                    child: avatarUrl != null
+                        ? Image.network(
+                            avatarUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                _InitialAvatar(name: _user?.name ?? 'T'),
+                          )
+                        : _InitialAvatar(name: _user?.name ?? 'T'),
                   ),
                 ),
-    );
-  }
-
-  Widget _buildInfoCard({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE4002B).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: const Color(0xFFE4002B)),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+                const SizedBox(height: 12),
                 Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
+                  _user?.name ?? 'Pengguna Tel-U Control',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
+                  _user?.email ?? '-',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13.5),
                 ),
+                if (_user != null) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      HeaderPillBadge(
+                        icon: Icons.verified_user_rounded,
+                        text: (_user!.role ?? 'civitas').toUpperCase(),
+                      ),
+                      if (_user!.subRole != null &&
+                          _user!.subRole!.isNotEmpty)
+                        HeaderPillBadge(text: _user!.subRole!),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
+          Expanded(
+            child: _isLoading && _user == null
+                ? const Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  )
+                : _user == null
+                    ? InfoView(
+                        icon: Icons.person_off_rounded,
+                        title: 'Gagal Memuat Profil',
+                        subtitle: _error ?? 'Silakan muat ulang atau login ulang.',
+                        buttonText: 'Coba Lagi',
+                        onPressed: _loadUser,
+                      )
+                    : RefreshIndicator(
+                        color: AppColors.primary,
+                        onRefresh: _loadUser,
+                        child: ListView(
+                          padding: const EdgeInsets.all(20),
+                          children: [
+                            _buildSectionCard(
+                              context,
+                              isDark: isDark,
+                              title: 'Informasi Akun',
+                              children: [
+                                _ProfileInfoRow(
+                                  icon: Icons.email_outlined,
+                                  color: AppColors.primary,
+                                  label: 'Email',
+                                  value: _user!.email,
+                                ),
+                                const Divider(height: 22),
+                                _ProfileInfoRow(
+                                  icon: Icons.badge_outlined,
+                                  color: AppColors.info,
+                                  label: 'NIM / NIP',
+                                  value: _user!.nimNip ?? '-',
+                                ),
+                                const Divider(height: 22),
+                                _ProfileInfoRow(
+                                  icon: Icons.phone_outlined,
+                                  color: AppColors.success,
+                                  label: 'Nomor Telepon',
+                                  value: _user!.phone ?? '-',
+                                ),
+                                if (_user!.createdAt != null) ...[
+                                  const Divider(height: 22),
+                                  _ProfileInfoRow(
+                                    icon: Icons.calendar_today_rounded,
+                                    color: AppColors.warning,
+                                    label: 'Bergabung Sejak',
+                                    value: DateFormat('dd MMMM yyyy')
+                                        .format(_user!.createdAt!),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            _buildSectionCard(
+                              context,
+                              isDark: isDark,
+                              title: 'Preferensi & Sistem',
+                              children: [
+                                Material(
+                                  color: Colors.transparent,
+                                  child: ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary
+                                            .withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Icon(
+                                        Icons.tune_rounded,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                    title: const Text(
+                                      'Pengaturan Aplikasi',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    subtitle: const Text(
+                                      'Tema, login otomatis, & Server API',
+                                      style: TextStyle(
+                                        color: AppColors.textGrey,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: AppColors.textGrey,
+                                    ),
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const SettingsScreen(),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 24),
+                            SizedBox(
+                              height: 52,
+                              child: OutlinedButton.icon(
+                                onPressed: _logout,
+                                icon: const Icon(Icons.logout_rounded),
+                                label: const Text('Keluar / Logout'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.danger,
+                                  side: const BorderSide(
+                                    color: AppColors.danger,
+                                    width: 1.5,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSectionCard(
+    BuildContext context, {
+    required bool isDark,
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _InitialAvatar extends StatelessWidget {
+  final String name;
+
+  const _InitialAvatar({required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final letter = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'T';
+    return Center(
+      child: Text(
+        letter,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 34,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileInfoRow extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+
+  const _ProfileInfoRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: AppColors.textGrey,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

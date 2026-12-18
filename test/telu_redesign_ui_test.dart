@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:telu_control/config/app_theme.dart';
+import 'package:telu_control/models/laporan.dart';
+import 'package:telu_control/models/lost_found.dart';
+import 'package:telu_control/screens/auth/login_screen.dart';
+import 'package:telu_control/screens/laporan/laporan_detail_screen.dart';
+import 'package:telu_control/screens/laporan/laporan_form_screen.dart';
+import 'package:telu_control/screens/lost_found/lost_found_detail_screen.dart';
+import 'package:telu_control/screens/lost_found/lost_found_form_screen.dart';
+import 'package:telu_control/screens/settings/settings_screen.dart';
+import 'package:telu_control/services/theme_provider.dart';
+
+Future<void> _pumpRedesignedScreen(
+  WidgetTester tester, {
+  required Widget child,
+  bool isDark = false,
+}) async {
+  SharedPreferences.setMockInitialValues({'dark_mode': isDark, 'auto_login': true});
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  final themeProvider = ThemeProvider();
+  await themeProvider.setDarkMode(isDark);
+
+  await tester.pumpWidget(
+    ChangeNotifierProvider<ThemeProvider>.value(
+      value: themeProvider,
+      child: MaterialApp(
+        key: ValueKey('${child.runtimeType}-${identityHashCode(child)}-$isDark'),
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+        home: child,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final sampleLaporan = Laporan(
+    id: 12,
+    judul: 'AC Ruang 301 Tidak Dingin',
+    lokasi: 'Gedung TULT Lantai 3',
+    deskripsi: 'Unit indoor menyala tetapi tidak mengeluarkan udara dingin.',
+    status: 'Pending',
+    pelapor: 'Michael Situmorang',
+    feedback: 'Menunggu pengecekan teknisi kampus.',
+    createdAt: DateTime(2026, 12, 18, 9, 30),
+    updatedAt: DateTime(2026, 12, 18, 10, 0),
+  );
+
+  final sampleLostFound = LostFound(
+    id: 7,
+    jenis: 'hilang',
+    namaBarang: 'Dompet Kulit Hitam',
+    lokasi: 'Kantin Teknik Tel-U',
+    deskripsi: 'Berisi KTM dan kartu akses parkir warna biru.',
+    status: 'open',
+    createdAt: DateTime(2026, 12, 18, 11, 15),
+    updatedAt: DateTime(2026, 12, 18, 11, 30),
+  );
+
+  for (final isDark in [false, true]) {
+    final modeLabel = isDark ? 'Dark Mode' : 'Light Mode';
+
+    testWidgets('LoginScreen merender UI mobile13 tanpa overflow ($modeLabel)', (
+      tester,
+    ) async {
+      await _pumpRedesignedScreen(
+        tester,
+        isDark: isDark,
+        child: const LoginScreen(),
+      );
+
+      expect(find.text('Selamat Datang!'), findsOneWidget);
+      expect(
+        find.text('Masuk untuk mengakses layanan Tel-U Control'),
+        findsOneWidget,
+      );
+      expect(find.text('Login'), findsOneWidget);
+      expect(find.text('Pengaturan API'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'LaporanFormScreen mode tambah & edit tampil rapi ($modeLabel)',
+      (tester) async {
+        await _pumpRedesignedScreen(
+          tester,
+          isDark: isDark,
+          child: const LaporanFormScreen(),
+        );
+        expect(find.text('Laporan Baru'), findsOneWidget);
+        expect(find.text('Kirim Laporan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await _pumpRedesignedScreen(
+          tester,
+          isDark: isDark,
+          child: LaporanFormScreen(laporan: sampleLaporan),
+        );
+        expect(find.text('Edit Laporan'), findsOneWidget);
+        expect(find.text('Simpan Perubahan'), findsOneWidget);
+        expect(find.text('AC Ruang 301 Tidak Dingin'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('LaporanDetailScreen merender header melengkung & kartu ($modeLabel)', (
+      tester,
+    ) async {
+      await _pumpRedesignedScreen(
+        tester,
+        isDark: isDark,
+        child: LaporanDetailScreen(laporan: sampleLaporan),
+      );
+
+      expect(find.text('Laporan #12'), findsOneWidget);
+      expect(find.text('AC Ruang 301 Tidak Dingin'), findsOneWidget);
+      expect(find.text('Deskripsi Kerusakan'), findsOneWidget);
+      expect(find.text('Informasi Laporan'), findsOneWidget);
+      expect(find.text('Michael Situmorang'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('LostFoundFormScreen & LostFoundDetailScreen tampil rapi ($modeLabel)', (
+      tester,
+    ) async {
+      await _pumpRedesignedScreen(
+        tester,
+        isDark: isDark,
+        child: const LostFoundFormScreen(),
+      );
+
+      expect(find.text('Tambah Lost & Found'), findsOneWidget);
+      expect(find.text('Barang Hilang'), findsOneWidget);
+      expect(find.text('Barang Temuan'), findsOneWidget);
+      expect(find.text('Kirim Data'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await _pumpRedesignedScreen(
+        tester,
+        isDark: isDark,
+        child: LostFoundDetailScreen(item: sampleLostFound),
+      );
+
+      expect(find.text('BARANG HILANG'), findsOneWidget);
+      expect(find.text('Dompet Kulit Hitam'), findsOneWidget);
+      expect(find.text('Deskripsi Barang'), findsOneWidget);
+      expect(find.text('Informasi Barang'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('SettingsScreen menampilkan opsi tema, auto login & API ($modeLabel)', (
+      tester,
+    ) async {
+      await _pumpRedesignedScreen(
+        tester,
+        isDark: isDark,
+        child: const SettingsScreen(),
+      );
+
+      expect(find.text('Pengaturan'), findsOneWidget);
+      expect(find.text('Mode Gelap'), findsOneWidget);
+      expect(find.text('Login Otomatis'), findsOneWidget);
+      expect(find.text('Pengaturan Server API'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

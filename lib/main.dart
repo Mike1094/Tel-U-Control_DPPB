@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'config/api_config.dart';
+import 'config/app_theme.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'services/auth_service.dart';
@@ -32,57 +33,8 @@ class MyApp extends StatelessWidget {
       title: 'Tel-U Control',
       debugShowCheckedModeBanner: false,
       themeMode: themeProvider.themeMode,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFE4002B),
-          primary: const Color(0xFFE4002B),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-        appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFE4002B),
-          primary: const Color(0xFFE4002B),
-          brightness: Brightness.dark,
-          surface: const Color(0xFF1E1E1E),
-          onSurface: Colors.white,
-        ),
-        useMaterial3: true,
-        appBarTheme: const AppBarTheme(
-          centerTitle: true,
-          elevation: 0,
-          backgroundColor: Color(0xFFE4002B),
-          foregroundColor: Colors.white,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF121212),
-        cardTheme: const CardThemeData(color: Color(0xFF1E1E1E)),
-        dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF1E1E1E)),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: const Color(0xFF2C2C2C),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFF3C3C3C)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFFE4002B), width: 2),
-          ),
-          hintStyle: const TextStyle(color: Colors.grey),
-          labelStyle: const TextStyle(color: Colors.grey),
-        ),
-        textTheme: const TextTheme(
-          bodyLarge: TextStyle(color: Colors.white),
-          bodyMedium: TextStyle(color: Colors.white),
-          bodySmall: TextStyle(color: Colors.grey),
-        ),
-      ),
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
       home: const SplashScreen(),
     );
   }
@@ -109,8 +61,6 @@ class _SplashScreenState extends State<SplashScreen> {
     final autoLoginEnabled = await SettingsService.getAutoLogin();
 
     if (mounted) {
-      // If logged in AND auto-login is enabled, go to home
-      // Otherwise, go to login
       final shouldAutoLogin = isLoggedIn && autoLoginEnabled;
 
       Navigator.of(context).pushReplacement(
@@ -126,58 +76,59 @@ class _SplashScreenState extends State<SplashScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFE4002B), Color(0xFFB80024)],
-          ),
-        ),
+        decoration: const BoxDecoration(gradient: AppColors.mainGradient),
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 30,
-                      offset: const Offset(0, 15),
-                    ),
-                  ],
+                  color: Colors.white.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
                 ),
-                child: Image.asset(
-                  'assets/LogoTU.png',
-                  width: 100,
-                  height: 100,
-                  fit: BoxFit.contain,
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 28,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Image.asset(
+                    'assets/LogoTU.png',
+                    width: 88,
+                    height: 88,
+                    fit: BoxFit.contain,
+                  ),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
               const Text(
                 'Tel-U Control',
                 style: TextStyle(
-                  fontSize: 36,
+                  fontSize: 34,
                   fontWeight: FontWeight.bold,
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                'Civitas Akademika',
+                'Smart Campus Telkom University',
                 style: TextStyle(
-                  fontSize: 18,
-                  color: Colors.white.withValues(alpha: 0.9),
+                  fontSize: 15,
+                  color: Colors.white.withValues(alpha: 0.88),
                 ),
               ),
-              const SizedBox(height: 48),
+              const SizedBox(height: 44),
               const SizedBox(
-                width: 40,
-                height: 40,
+                width: 36,
+                height: 36,
                 child: CircularProgressIndicator(
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                   strokeWidth: 3,
