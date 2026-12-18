@@ -1,3 +1,4 @@
+import 'dart:io';
 import '../config/api_config.dart';
 import '../models/lost_found.dart';
 import 'api_service.dart';
@@ -50,23 +51,51 @@ class LostFoundService {
   }
   
   /// Create new lost/found item
-  static Future<LostFound> create(LostFound item) async {
-    final response = await ApiService.post(
-      ApiConfig.lostFound,
-      item.toJson(),
-    );
-    
+  static Future<LostFound> create(LostFound item, {File? fotoFile}) async {
+    final fields = <String, String>{
+      'jenis': item.jenis,
+      'nama_barang': item.namaBarang,
+      'lokasi_ditemukan': item.lokasi,
+      'deskripsi': item.deskripsi,
+      if (item.linkedLostId != null)
+        'linked_lost_id': item.linkedLostId.toString(),
+    };
+
+    final response = fotoFile != null
+        ? await ApiService.postMultipart(
+            ApiConfig.lostFound,
+            fields,
+            file: fotoFile,
+            fileField: 'foto',
+          )
+        : await ApiService.post(ApiConfig.lostFound, fields);
+
     final data = response['data'] ?? response;
     return LostFound.fromJson(data);
   }
-  
+
   /// Update existing item
-  static Future<LostFound> update(int id, LostFound item) async {
-    final response = await ApiService.put(
-      '${ApiConfig.lostFound}/$id',
-      item.toJson(),
-    );
-    
+  static Future<LostFound> update(
+    int id,
+    LostFound item, {
+    File? fotoFile,
+  }) async {
+    final fields = <String, String>{
+      'jenis': item.jenis,
+      'nama_barang': item.namaBarang,
+      'lokasi_ditemukan': item.lokasi,
+      'deskripsi': item.deskripsi,
+    };
+
+    final response = fotoFile != null
+        ? await ApiService.putMultipart(
+            '${ApiConfig.lostFound}/$id',
+            fields,
+            file: fotoFile,
+            fileField: 'foto',
+          )
+        : await ApiService.put('${ApiConfig.lostFound}/$id', fields);
+
     final data = response['data'] ?? response;
     return LostFound.fromJson(data);
   }

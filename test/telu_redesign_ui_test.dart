@@ -14,6 +14,8 @@ import 'package:telu_control/screens/lost_found/lost_found_form_screen.dart';
 import 'package:telu_control/screens/settings/settings_screen.dart';
 import 'package:telu_control/services/theme_provider.dart';
 import 'package:telu_control/widgets/api_settings_dialog.dart';
+import 'package:telu_control/widgets/image_picker_field.dart';
+import 'package:telu_control/widgets/image_zoom_viewer.dart';
 
 Future<void> _pumpRedesignedScreen(
   WidgetTester tester, {
@@ -205,6 +207,125 @@ void main() {
         textField.controller?.text,
         'https://telucontrol.sikc.my.id/api/v1',
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('ApiConfig.getImageUrl menormalisasi path relatif & URL lengkap', () async {
+    SharedPreferences.setMockInitialValues({});
+    await ApiConfig.setBaseUrl('https://telucontrol.sikc.my.id/api/v1');
+
+    expect(
+      ApiConfig.getImageUrl('reports/ac.jpg'),
+      'https://telucontrol.sikc.my.id/storage/reports/ac.jpg',
+    );
+    expect(
+      ApiConfig.getImageUrl('/storage/reports/ac.jpg'),
+      'https://telucontrol.sikc.my.id/storage/reports/ac.jpg',
+    );
+    expect(
+      ApiConfig.getImageUrl('storage/lost-found-images/item.png'),
+      'https://telucontrol.sikc.my.id/storage/lost-found-images/item.png',
+    );
+    expect(
+      ApiConfig.getImageUrl('https://cdn.example.com/foto.png'),
+      'https://cdn.example.com/foto.png',
+    );
+    expect(ApiConfig.getImageUrl(''), isNull);
+    expect(ApiConfig.getImageUrl(null), isNull);
+  });
+
+  for (final isDark in [false, true]) {
+    final modeLabel = isDark ? 'Dark Mode' : 'Light Mode';
+
+    testWidgets(
+      'Form Laporan & LostFound menampilkan ImagePickerField pada tambah & edit ($modeLabel)',
+      (tester) async {
+        await _pumpRedesignedScreen(
+          tester,
+          isDark: isDark,
+          child: const LaporanFormScreen(),
+        );
+        expect(find.byType(ImagePickerField), findsOneWidget);
+        expect(find.text('Kamera'), findsOneWidget);
+        expect(find.text('Galeri'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await _pumpRedesignedScreen(
+          tester,
+          isDark: isDark,
+          child: LaporanFormScreen(
+            laporan: sampleLaporan.copyWith(foto: 'reports/ac.jpg'),
+          ),
+        );
+        expect(find.byType(ImagePickerField), findsOneWidget);
+        expect(find.text('Foto Tersimpan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await _pumpRedesignedScreen(
+          tester,
+          isDark: isDark,
+          child: LostFoundFormScreen(
+            item: sampleLostFound.copyWith(foto: 'lost-found-images/dompet.jpg'),
+          ),
+        );
+        expect(find.byType(ImagePickerField), findsOneWidget);
+        expect(find.text('Foto Tersimpan'), findsOneWidget);
+        expect(find.text('Kamera'), findsOneWidget);
+        expect(find.text('Galeri'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Mengetuk ZoomableImagePreview pada detail Laporan & LostFound membuka ImageZoomViewer',
+    (tester) async {
+      await _pumpRedesignedScreen(
+        tester,
+        child: LaporanDetailScreen(
+          laporan: sampleLaporan.copyWith(foto: 'reports/ac.jpg'),
+        ),
+      );
+
+      final laporanPreview = find.byType(ZoomableImagePreview);
+      expect(laporanPreview, findsOneWidget);
+      await tester.ensureVisible(laporanPreview);
+      await tester.pumpAndSettle();
+      await tester.tap(laporanPreview);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ImageZoomViewer), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(
+        find.text('Cubit atau ketuk 2x untuk memperbesar'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageZoomViewer), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await _pumpRedesignedScreen(
+        tester,
+        child: LostFoundDetailScreen(
+          item: sampleLostFound.copyWith(foto: 'lost-found-images/dompet.jpg'),
+        ),
+      );
+
+      final lostFoundPreview = find.byType(ZoomableImagePreview);
+      expect(lostFoundPreview, findsOneWidget);
+      await tester.ensureVisible(lostFoundPreview);
+      await tester.pumpAndSettle();
+      await tester.tap(lostFoundPreview);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ImageZoomViewer), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(ImageZoomViewer), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

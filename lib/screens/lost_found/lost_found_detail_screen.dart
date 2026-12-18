@@ -4,6 +4,7 @@ import '../../config/app_theme.dart';
 import '../../models/lost_found.dart';
 import '../../services/lost_found_service.dart';
 import '../../widgets/curved_gradient_header.dart';
+import '../../widgets/image_zoom_viewer.dart';
 import 'lost_found_form_screen.dart';
 
 class LostFoundDetailScreen extends StatelessWidget {
@@ -237,37 +238,10 @@ class LostFoundDetailScreen extends StatelessWidget {
                     isDark: isDark,
                     icon: Icons.photo_rounded,
                     title: 'Foto Barang',
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.network(
-                        item.foto!,
-                        width: double.infinity,
-                        height: 220,
-                        fit: BoxFit.cover,
-                        loadingBuilder: (context, child, progress) {
-                          if (progress == null) return child;
-                          return const SizedBox(
-                            height: 220,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          );
-                        },
-                        errorBuilder: (context, error, stackTrace) {
-                          return const SizedBox(
-                            height: 140,
-                            child: Center(
-                              child: Icon(
-                                Icons.broken_image_rounded,
-                                size: 48,
-                                color: AppColors.textGrey,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                    child: ZoomableImagePreview(
+                      imageUrl: item.foto!,
+                      title: item.namaBarang,
+                      heroTag: 'lost-found-foto-${item.id ?? item.hashCode}',
                     ),
                   ),
                 ],

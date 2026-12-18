@@ -1255,6 +1255,37 @@ class _SatpamLaporanDashboardViewState
                       ),
                     ),
                   ),
+                  if (ticket.sourceLaporan?.foto != null &&
+                      ticket.sourceLaporan!.foto!.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.photo_camera_outlined,
+                            size: 11.5,
+                            color: AppColors.primary,
+                          ),
+                          SizedBox(width: 3),
+                          Text(
+                            'Foto',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: 8),

@@ -1,3 +1,4 @@
+import 'dart:io';
 import '../config/api_config.dart';
 import '../models/laporan.dart';
 import 'api_service.dart';
@@ -35,23 +36,47 @@ class LaporanService {
   }
   
   /// Create new laporan
-  static Future<Laporan> create(Laporan laporan) async {
-    final response = await ApiService.post(
-      ApiConfig.reports,
-      laporan.toJson(),
-    );
-    
+  static Future<Laporan> create(Laporan laporan, {File? fotoFile}) async {
+    final fields = <String, String>{
+      'judul': laporan.judul,
+      'lokasi': laporan.lokasi,
+      'deskripsi': laporan.deskripsi,
+    };
+
+    final response = fotoFile != null
+        ? await ApiService.postMultipart(
+            ApiConfig.reports,
+            fields,
+            file: fotoFile,
+            fileField: 'foto',
+          )
+        : await ApiService.post(ApiConfig.reports, fields);
+
     final data = response['data'] ?? response;
     return Laporan.fromJson(data);
   }
-  
+
   /// Update existing laporan
-  static Future<Laporan> update(int id, Laporan laporan) async {
-    final response = await ApiService.put(
-      '${ApiConfig.reports}/$id',
-      laporan.toJson(),
-    );
-    
+  static Future<Laporan> update(
+    int id,
+    Laporan laporan, {
+    File? fotoFile,
+  }) async {
+    final fields = <String, String>{
+      'judul': laporan.judul,
+      'lokasi': laporan.lokasi,
+      'deskripsi': laporan.deskripsi,
+    };
+
+    final response = fotoFile != null
+        ? await ApiService.putMultipart(
+            '${ApiConfig.reports}/$id',
+            fields,
+            file: fotoFile,
+            fileField: 'foto',
+          )
+        : await ApiService.put('${ApiConfig.reports}/$id', fields);
+
     final data = response['data'] ?? response;
     return Laporan.fromJson(data);
   }

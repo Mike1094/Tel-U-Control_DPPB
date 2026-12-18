@@ -1,9 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
 import '../../models/lost_found.dart';
 import '../../services/lost_found_service.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/gradient_button.dart';
+import '../../widgets/image_picker_field.dart';
 
 class LostFoundFormScreen extends StatefulWidget {
   final LostFound? item;
@@ -20,6 +23,8 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
   final _namaController = TextEditingController();
   final _lokasiController = TextEditingController();
   final _deskripsiController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
+  File? _selectedImage;
   late String _jenis;
   bool _isLoading = false;
 
@@ -44,6 +49,17 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
     super.dispose();
   }
 
+  Future<void> _pickImage(ImageSource source) async {
+    final file = await ImagePickerField.pickImage(
+      context,
+      source: source,
+      picker: _picker,
+    );
+    if (file != null && mounted) {
+      setState(() => _selectedImage = file);
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -60,9 +76,16 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
       );
 
       if (isEdit) {
-        await LostFoundService.update(widget.item!.id!, item);
+        await LostFoundService.update(
+          widget.item!.id!,
+          item,
+          fotoFile: _selectedImage,
+        );
       } else {
-        await LostFoundService.create(item);
+        await LostFoundService.create(
+          item,
+          fotoFile: _selectedImage,
+        );
       }
 
       if (mounted) {
@@ -229,6 +252,21 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 16),
+              ImagePickerField(
+                selectedFile: _selectedImage,
+                existingImageUrl: widget.item?.foto,
+                label: 'Foto Barang (Opsional)',
+                helperText:
+                    'Unggah foto barang agar mudah dikenali pemilik maupun petugas (maks. 2 MB).',
+                previewTitle: _namaController.text.trim().isNotEmpty
+                    ? _namaController.text.trim()
+                    : 'Foto Barang',
+                enabled: !_isLoading,
+                onPickCamera: () => _pickImage(ImageSource.camera),
+                onPickGallery: () => _pickImage(ImageSource.gallery),
+                onClearSelected: () => setState(() => _selectedImage = null),
               ),
               const SizedBox(height: 28),
               GradientButton(

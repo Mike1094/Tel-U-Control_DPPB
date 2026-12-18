@@ -179,6 +179,21 @@ class ApiService {
       throw Exception('Gagal terhubung: $e');
     }
   }
+
+  /// PUT with multipart using Laravel method spoofing (_method=PUT)
+  static Future<dynamic> putMultipart(
+    String endpoint,
+    Map<String, String> data, {
+    File? file,
+    String fileField = 'foto',
+  }) async {
+    return postMultipart(
+      endpoint,
+      {'_method': 'PUT', ...data},
+      file: file,
+      fileField: fileField,
+    );
+  }
   
   /// Handle HTTP response
   static dynamic _handleResponse(http.Response response) {

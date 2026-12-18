@@ -1,9 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
 import '../../models/laporan.dart';
 import '../../services/laporan_service.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/gradient_button.dart';
+import '../../widgets/image_picker_field.dart';
 
 class LaporanFormScreen extends StatefulWidget {
   final Laporan? laporan;
@@ -19,6 +22,8 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
   final _judulController = TextEditingController();
   final _lokasiController = TextEditingController();
   final _deskripsiController = TextEditingController();
+  final ImagePicker _picker = ImagePicker();
+  File? _selectedImage;
   bool _isLoading = false;
 
   bool get isEdit => widget.laporan != null;
@@ -41,6 +46,17 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
     super.dispose();
   }
 
+  Future<void> _pickImage(ImageSource source) async {
+    final file = await ImagePickerField.pickImage(
+      context,
+      source: source,
+      picker: _picker,
+    );
+    if (file != null && mounted) {
+      setState(() => _selectedImage = file);
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -55,9 +71,16 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
       );
 
       if (isEdit) {
-        await LaporanService.update(widget.laporan!.id!, laporan);
+        await LaporanService.update(
+          widget.laporan!.id!,
+          laporan,
+          fotoFile: _selectedImage,
+        );
       } else {
-        await LaporanService.create(laporan);
+        await LaporanService.create(
+          laporan,
+          fotoFile: _selectedImage,
+        );
       }
 
       if (mounted) {
@@ -181,6 +204,21 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 16),
+              ImagePickerField(
+                selectedFile: _selectedImage,
+                existingImageUrl: widget.laporan?.foto,
+                label: 'Foto Bukti Kerusakan (Opsional)',
+                helperText:
+                    'Unggah foto kondisi fasilitas agar petugas mudah menindaklanjuti (maks. 2 MB).',
+                previewTitle: _judulController.text.trim().isNotEmpty
+                    ? _judulController.text.trim()
+                    : 'Foto Laporan',
+                enabled: !_isLoading,
+                onPickCamera: () => _pickImage(ImageSource.camera),
+                onPickGallery: () => _pickImage(ImageSource.gallery),
+                onClearSelected: () => setState(() => _selectedImage = null),
               ),
               const SizedBox(height: 28),
               GradientButton(

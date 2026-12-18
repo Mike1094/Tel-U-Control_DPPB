@@ -67,17 +67,11 @@ class ApiConfig {
       return imagePath;
     }
     
-    if (isProductionServer()) {
-      // Production server: construct URL manually
-      // Remove /api/v1 from base URL and add /storage/
-      final baseWithoutApi = baseUrl.replaceAll('/api/v1', '');
-      return '$baseWithoutApi/storage/$imagePath';
-    } else {
-      // Local server: construct URL from base URL
-      // Remove /api/v1 from base URL and add /storage/
-      final baseWithoutApi = baseUrl.replaceAll('/api/v1', '');
-      return '$baseWithoutApi/storage/$imagePath';
-    }
+    final cleanPath = imagePath
+        .replaceFirst(RegExp(r'^/+'), '')
+        .replaceFirst(RegExp(r'^storage/'), '');
+    final baseWithoutApi = baseUrl.replaceAll('/api/v1', '');
+    return '$baseWithoutApi/storage/$cleanPath';
   }
   
   // Request timeout

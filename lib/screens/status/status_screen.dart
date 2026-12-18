@@ -5,6 +5,7 @@ import '../../models/traffic_update.dart';
 import '../../services/gate_service.dart';
 import '../../services/traffic_service.dart';
 import '../../widgets/curved_gradient_header.dart';
+import '../../widgets/image_zoom_viewer.dart';
 import '../../widgets/info_view.dart';
 import '../../widgets/status_theme_bar.dart';
 
@@ -515,15 +516,12 @@ class _StatusScreenState extends State<StatusScreen>
           ),
           if (update.image != null && update.image!.isNotEmpty) ...[
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.network(
-                update.image!,
-                width: double.infinity,
-                height: 160,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+            ZoomableImagePreview(
+              imageUrl: update.image!,
+              title: update.location,
+              heroTag: 'traffic-foto-${update.id ?? update.hashCode}',
+              height: 160,
+              borderRadius: 14,
             ),
           ],
         ],
