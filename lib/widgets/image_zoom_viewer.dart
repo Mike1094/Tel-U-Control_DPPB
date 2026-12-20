@@ -2,10 +2,26 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 
+File? _resolveLocalFile(File? imageFile, String? localImagePath) {
+  try {
+    if (imageFile != null && imageFile.existsSync()) {
+      return imageFile;
+    }
+    if (localImagePath != null && localImagePath.isNotEmpty) {
+      final file = File(localImagePath);
+      if (file.existsSync()) return file;
+    }
+  } catch (_) {
+    // Abaikan path tidak valid dan fallback ke URL/error placeholder.
+  }
+  return null;
+}
+
 /// Layar viewer gambar layar penuh dengan dukungan pinch-to-zoom dan ketuk 2x.
 class ImageZoomViewer extends StatefulWidget {
   final String? imageUrl;
   final File? imageFile;
+  final String? localImagePath;
   final String? title;
   final String? heroTag;
 
@@ -13,13 +29,15 @@ class ImageZoomViewer extends StatefulWidget {
     super.key,
     this.imageUrl,
     this.imageFile,
+    this.localImagePath,
     this.title,
     this.heroTag,
-  }) : assert(imageUrl != null || imageFile != null);
+  }) : assert(imageUrl != null || imageFile != null || localImagePath != null);
 
   static Future<void> showNetwork(
     BuildContext context, {
     required String imageUrl,
+    String? localImagePath,
     String? title,
     String? heroTag,
   }) {
@@ -28,6 +46,7 @@ class ImageZoomViewer extends StatefulWidget {
       MaterialPageRoute<void>(
         builder: (_) => ImageZoomViewer(
           imageUrl: imageUrl,
+          localImagePath: localImagePath,
           title: title,
           heroTag: heroTag,
         ),
@@ -38,6 +57,7 @@ class ImageZoomViewer extends StatefulWidget {
   static Future<void> showFile(
     BuildContext context, {
     required File imageFile,
+    String? fallbackImageUrl,
     String? title,
     String? heroTag,
   }) {
@@ -46,6 +66,7 @@ class ImageZoomViewer extends StatefulWidget {
       MaterialPageRoute<void>(
         builder: (_) => ImageZoomViewer(
           imageFile: imageFile,
+          imageUrl: fallbackImageUrl,
           title: title,
           heroTag: heroTag,
         ),
@@ -105,15 +126,10 @@ class _ImageZoomViewerState extends State<ImageZoomViewer> {
 
   @override
   Widget build(BuildContext context) {
-    Widget imageWidget;
-    if (widget.imageFile != null) {
-      imageWidget = Image.file(
-        widget.imageFile!,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => const _ZoomErrorPlaceholder(),
-      );
-    } else {
-      imageWidget = Image.network(
+    final localFile = _resolveLocalFile(widget.imageFile, widget.localImagePath);
+
+    Widget buildNetworkWidget() {
+      return Image.network(
         widget.imageUrl!,
         fit: BoxFit.contain,
         loadingBuilder: (context, child, progress) {
@@ -124,6 +140,22 @@ class _ImageZoomViewerState extends State<ImageZoomViewer> {
         },
         errorBuilder: (_, _, _) => const _ZoomErrorPlaceholder(),
       );
+    }
+
+    Widget imageWidget;
+    if (localFile != null) {
+      imageWidget = Image.file(
+        localFile,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) =>
+            (widget.imageUrl != null && widget.imageUrl!.isNotEmpty)
+                ? buildNetworkWidget()
+                : const _ZoomErrorPlaceholder(),
+      );
+    } else if (widget.imageUrl != null && widget.imageUrl!.isNotEmpty) {
+      imageWidget = buildNetworkWidget();
+    } else {
+      imageWidget = const _ZoomErrorPlaceholder();
     }
 
     if (widget.heroTag != null) {
@@ -280,6 +312,7 @@ class _ZoomErrorPlaceholder extends StatelessWidget {
 class ZoomableImagePreview extends StatelessWidget {
   final String? imageUrl;
   final File? imageFile;
+  final String? localImagePath;
   final String? title;
   final String? heroTag;
   final double height;
@@ -290,6 +323,7 @@ class ZoomableImagePreview extends StatelessWidget {
     super.key,
     this.imageUrl,
     this.imageFile,
+    this.localImagePath,
     this.title,
     this.heroTag,
     this.height = 220,
@@ -297,39 +331,29 @@ class ZoomableImagePreview extends StatelessWidget {
     this.fit = BoxFit.cover,
   });
 
-  void _openViewer(BuildContext context) {
-    if (imageFile != null) {
-      ImageZoomViewer.showFile(
+  void _openViewer(BuildContext context, File? localFile) {
+    if (localFile != null || (imageUrl != null && imageUrl!.isNotEmpty)) {
+      Navigator.push(
         context,
-        imageFile: imageFile!,
-        title: title,
-        heroTag: heroTag,
-      );
-      return;
-    }
-    if (imageUrl != null && imageUrl!.isNotEmpty) {
-      ImageZoomViewer.showNetwork(
-        context,
-        imageUrl: imageUrl!,
-        title: title,
-        heroTag: heroTag,
+        MaterialPageRoute<void>(
+          builder: (_) => ImageZoomViewer(
+            imageFile: localFile,
+            imageUrl: imageUrl,
+            localImagePath: localImagePath,
+            title: title,
+            heroTag: heroTag,
+          ),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget content;
-    if (imageFile != null) {
-      content = Image.file(
-        imageFile!,
-        width: double.infinity,
-        height: height,
-        fit: fit,
-        errorBuilder: (_, _, _) => _PreviewErrorBox(height: height),
-      );
-    } else if (imageUrl != null && imageUrl!.isNotEmpty) {
-      content = Image.network(
+    final localFile = _resolveLocalFile(imageFile, localImagePath);
+
+    Widget buildNetworkWidget() {
+      return Image.network(
         imageUrl!,
         width: double.infinity,
         height: height,
@@ -345,6 +369,21 @@ class ZoomableImagePreview extends StatelessWidget {
         },
         errorBuilder: (_, _, _) => _PreviewErrorBox(height: height),
       );
+    }
+
+    Widget content;
+    if (localFile != null) {
+      content = Image.file(
+        localFile,
+        width: double.infinity,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, _, _) => (imageUrl != null && imageUrl!.isNotEmpty)
+            ? buildNetworkWidget()
+            : _PreviewErrorBox(height: height),
+      );
+    } else if (imageUrl != null && imageUrl!.isNotEmpty) {
+      content = buildNetworkWidget();
     } else {
       return const SizedBox.shrink();
     }
@@ -354,7 +393,7 @@ class ZoomableImagePreview extends StatelessWidget {
     }
 
     return GestureDetector(
-      onTap: () => _openViewer(context),
+      onTap: () => _openViewer(context, localFile),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: SizedBox(

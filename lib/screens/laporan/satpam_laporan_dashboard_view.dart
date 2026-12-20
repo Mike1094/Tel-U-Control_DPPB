@@ -1293,8 +1293,7 @@ class _SatpamLaporanDashboardViewState
                       ),
                     ),
                   ),
-                  if (ticket.sourceLaporan?.foto != null &&
-                      ticket.sourceLaporan!.foto!.isNotEmpty)
+                  if (ticket.sourceLaporan?.hasFoto == true)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 7,

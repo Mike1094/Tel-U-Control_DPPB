@@ -138,10 +138,7 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
                       : SvmDashboardRole.satpam,
                   liveReports: reports,
                   isLoading: laporanState.isLoading,
-                  apiError: laporanState.errorText ??
-                      (laporanState.isOffline
-                          ? 'Mode offline — menampilkan data cache tersimpan.'
-                          : null),
+                  apiError: laporanState.errorText,
                   onRefresh: () => laporanCubit.syncReports(notify: true),
                   onOpenLaporanDetail: (laporan) async {
                     await Navigator.push<void>(
@@ -507,8 +504,7 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
                               ),
                             ),
                           ),
-                          if (laporan.foto != null &&
-                              laporan.foto!.isNotEmpty) ...[
+                          if (laporan.hasFoto) ...[
                             const Icon(
                               Icons.image_rounded,
                               size: 15,

@@ -187,6 +187,7 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
                   return ImagePickerField(
                     selectedFile: _selectedImage,
                     existingImageUrl: widget.laporan?.foto,
+                    existingLocalImagePath: widget.laporan?.localFoto,
                     label: 'Foto Bukti Kerusakan (Opsional)',
                     helperText:
                         'Unggah foto kondisi fasilitas agar petugas mudah menindaklanjuti (maks. 2 MB).',

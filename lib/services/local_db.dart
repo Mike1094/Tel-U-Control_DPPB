@@ -45,7 +45,7 @@ class LocalDb {
     final dbPath = join(await getDatabasesPath(), 'telu_control.db');
     return openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE session (
@@ -78,6 +78,7 @@ class LocalDb {
             lokasi TEXT NOT NULL,
             deskripsi TEXT NOT NULL,
             foto TEXT,
+            local_foto TEXT,
             status TEXT,
             feedback TEXT,
             pelapor TEXT,
@@ -96,6 +97,7 @@ class LocalDb {
             lokasi_ditemukan TEXT NOT NULL,
             deskripsi TEXT NOT NULL,
             foto TEXT,
+            local_foto TEXT,
             status TEXT,
             user_id INTEGER,
             linked_lost_id INTEGER,
@@ -125,6 +127,7 @@ class LocalDb {
             status TEXT NOT NULL,
             description TEXT,
             image TEXT,
+            local_image TEXT,
             user_id INTEGER,
             created_at TEXT,
             updated_at TEXT,
@@ -132,7 +135,26 @@ class LocalDb {
           )
         ''');
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _safeAddColumn(db, 'reports', 'local_foto TEXT');
+          await _safeAddColumn(db, 'lost_found', 'local_foto TEXT');
+          await _safeAddColumn(db, 'traffic_updates', 'local_image TEXT');
+        }
+      },
     );
+  }
+
+  Future<void> _safeAddColumn(
+    Database db,
+    String table,
+    String columnDef,
+  ) async {
+    try {
+      await db.execute('ALTER TABLE $table ADD COLUMN $columnDef');
+    } catch (_) {
+      // Abaikan jika kolom sudah tersedia dari upgrade parsial sebelumnya.
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -475,6 +497,20 @@ class LocalDb {
       }
       await batch.commit(noResult: true);
     });
+  }
+
+  Future<void> saveTrafficUpdate(TrafficUpdate update) async {
+    if (update.id == null) return;
+    _memTraffic[update.id!] = update;
+
+    final db = await _databaseOrNull;
+    if (db == null) return;
+
+    await db.insert(
+      'traffic_updates',
+      update.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 
   Future<List<TrafficUpdate>> getTrafficUpdates() async {

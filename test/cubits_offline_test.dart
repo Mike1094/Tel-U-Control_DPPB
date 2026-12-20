@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,16 +14,22 @@ import 'package:telu_control/cubits/settings_cubit.dart';
 import 'package:telu_control/cubits/status_cubit.dart';
 import 'package:telu_control/cubits/svm_filter_cubit.dart';
 import 'package:telu_control/cubits/theme_cubit.dart';
+import 'package:telu_control/main.dart';
 import 'package:telu_control/models/gate.dart';
 import 'package:telu_control/models/laporan.dart';
 import 'package:telu_control/models/lost_found.dart';
 import 'package:telu_control/models/traffic_update.dart';
 import 'package:telu_control/models/user.dart';
+import 'package:telu_control/screens/auth/login_screen.dart';
 import 'package:telu_control/screens/home/home_screen.dart';
+import 'package:telu_control/screens/laporan/laporan_detail_screen.dart';
+import 'package:telu_control/screens/laporan/laporan_form_screen.dart';
 import 'package:telu_control/screens/laporan/satpam_laporan_dashboard_view.dart';
 import 'package:telu_control/screens/settings/settings_screen.dart';
 import 'package:telu_control/services/api_service.dart';
 import 'package:telu_control/services/local_db.dart';
+import 'package:telu_control/services/offline_image_cache.dart';
+import 'package:telu_control/widgets/image_zoom_viewer.dart';
 
 void main() {
   final sampleUser = User(
@@ -355,5 +363,332 @@ void main() {
       expect(await ThemeCubit.loadSavedTheme(db), ThemeMode.dark);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('Offline Image Persistence & Startup Behaviour', () {
+    final valid1x1PngBytes = Uint8List.fromList([
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+      0x42, 0x60, 0x82,
+    ]);
+
+    test(
+      'OfflineImageCacheService mengunduh, memakai cache ulang, menyalin upload, dan menghapus cache',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('telu_cache_test_');
+        addTearDown(() {
+          if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+        });
+
+        final cacheDir = Directory('${tempDir.path}/cache');
+        final externalDir = Directory('${tempDir.path}/external')..createSync();
+        var downloadCalls = 0;
+
+        final cache = OfflineImageCacheService(
+          overrideDir: cacheDir,
+          downloader: (url) async {
+            downloadCalls++;
+            return valid1x1PngBytes;
+          },
+        );
+
+        const url = 'https://telucontrol.sikc.my.id/storage/reports/test.png';
+        final path1 = await cache.cacheImageFromUrl(url);
+        expect(path1, isNotNull);
+        expect(File(path1!).existsSync(), isTrue);
+        expect(downloadCalls, 1);
+
+        final path2 = await cache.cacheImageFromUrl(
+          url,
+          existingLocalPath: path1,
+        );
+        expect(path2, path1);
+        expect(downloadCalls, 1);
+
+        final uploadSource = File('${externalDir.path}/camera.png')
+          ..writeAsBytesSync(valid1x1PngBytes);
+        const uploadedUrl =
+            'https://telucontrol.sikc.my.id/storage/reports/uploaded.png';
+        final cachedUploadPath = await cache.cacheLocalFile(
+          uploadSource,
+          targetUrl: uploadedUrl,
+        );
+        expect(cachedUploadPath, isNotNull);
+        expect(File(cachedUploadPath!).existsSync(), isTrue);
+
+        await cache.deleteCachedImage(cachedUploadPath);
+        expect(File(cachedUploadPath).existsSync(), isFalse);
+        await cache.deleteCachedImage(uploadSource.path);
+        expect(uploadSource.existsSync(), isTrue);
+      },
+    );
+
+    test(
+      'LaporanCubit, LostFoundCubit & StatusCubit menyimpan path foto lokal saat sinkron/upload dan mempertahankannya offline',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('telu_cubit_img_');
+        addTearDown(() {
+          if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+        });
+
+        final cacheDir = Directory('${tempDir.path}/cache');
+        final uploadFile = File('${tempDir.path}/picked.png')
+          ..writeAsBytesSync(valid1x1PngBytes);
+
+        final db = LocalDb.inMemory();
+        final cache = OfflineImageCacheService(
+          overrideDir: cacheDir,
+          downloader: (_) async => valid1x1PngBytes,
+        );
+
+        final remoteReport = Laporan(
+          id: 501,
+          judul: 'Lampu Koridor Mati',
+          lokasi: 'TULT Lantai 1',
+          deskripsi: 'Lampu depan lift padam.',
+          foto: 'https://telucontrol.sikc.my.id/storage/reports/lampu.png',
+          status: 'pending',
+          createdAt: DateTime(2026, 12, 20, 10, 0),
+        );
+
+        final laporanCubit = LaporanCubit(
+          db,
+          imageCache: cache,
+          getAllFn: () async => [remoteReport],
+          createFn: (input, {fotoFile}) async => input.copyWith(
+            id: 502,
+            foto: 'https://telucontrol.sikc.my.id/storage/reports/baru.png',
+            status: 'pending',
+          ),
+        );
+        await laporanCubit.loadReports();
+        expect(laporanCubit.state.reports.first.localFoto, isNotNull);
+        expect(
+          File(laporanCubit.state.reports.first.localFoto!).existsSync(),
+          isTrue,
+        );
+
+        final createdOk = await laporanCubit.createReport(
+          Laporan(
+            judul: 'Kursi Rusak',
+            lokasi: 'GKU R.102',
+            deskripsi: 'Kaki kursi patah.',
+          ),
+          fotoFile: uploadFile,
+        );
+        expect(createdOk, isTrue);
+        final createdFromDb = await db.getReport(502);
+        expect(createdFromDb?.localFoto, isNotNull);
+        expect(File(createdFromDb!.localFoto!).existsSync(), isTrue);
+        await laporanCubit.close();
+
+        final offlineLaporanCubit = LaporanCubit(
+          db,
+          imageCache: cache,
+          getAllFn: () async => throw const ApiException('Offline', 0),
+        );
+        await offlineLaporanCubit.loadReports();
+        expect(offlineLaporanCubit.state.isOffline, isTrue);
+        expect(offlineLaporanCubit.state.reports.length, 2);
+        expect(
+          offlineLaporanCubit.state.reports
+              .every((r) => r.localFoto != null && File(r.localFoto!).existsSync()),
+          isTrue,
+        );
+        await offlineLaporanCubit.close();
+
+        final remoteLf = LostFound(
+          id: 601,
+          jenis: 'temuan',
+          namaBarang: 'Jam Tangan',
+          lokasi: 'Masjid Syamsul Ulum',
+          deskripsi: 'Tali kulit coklat.',
+          foto:
+              'https://telucontrol.sikc.my.id/storage/lost-found-images/jam.png',
+          createdAt: DateTime(2026, 12, 20, 11, 0),
+        );
+        final lfCubit = LostFoundCubit(
+          db,
+          imageCache: cache,
+          getAllFn: () async => [remoteLf],
+        );
+        await lfCubit.loadItems();
+        expect(lfCubit.state.items.first.localFoto, isNotNull);
+        await lfCubit.close();
+
+        final offlineLfCubit = LostFoundCubit(
+          db,
+          imageCache: cache,
+          getAllFn: () async => throw const ApiException('Offline', 0),
+        );
+        await offlineLfCubit.loadItems();
+        expect(offlineLfCubit.state.isOffline, isTrue);
+        expect(
+          File(offlineLfCubit.state.items.first.localFoto!).existsSync(),
+          isTrue,
+        );
+        await offlineLfCubit.close();
+
+        final traffic = TrafficUpdate(
+          id: 701,
+          location: 'Gerbang Depan',
+          status: 'padat',
+          image:
+              'https://telucontrol.sikc.my.id/storage/traffic-images/gerbang.png',
+          createdAt: DateTime(2026, 12, 20, 12, 0),
+        );
+        final statusCubit = StatusCubit(
+          db,
+          imageCache: cache,
+          getGateSummaryFn: () async => {
+            'gates': <Gate>[],
+            'summary': {'lancar': 0, 'padat': 0, 'macet': 0, 'tutup': 0},
+          },
+          getTrafficSummaryFn: () async => {
+            'latest': [traffic],
+            'summary': {'lancar': 0, 'padat': 1, 'macet': 0},
+          },
+        );
+        await statusCubit.loadStatus();
+        expect(statusCubit.state.trafficUpdates.first.localImage, isNotNull);
+        await statusCubit.close();
+
+        final offlineStatusCubit = StatusCubit(
+          db,
+          imageCache: cache,
+          getGateSummaryFn: () async => throw const ApiException('Offline', 0),
+          getTrafficSummaryFn: () async =>
+              throw const ApiException('Offline', 0),
+        );
+        await offlineStatusCubit.loadStatus();
+        expect(offlineStatusCubit.state.isOffline, isTrue);
+        expect(
+          File(offlineStatusCubit.state.trafficUpdates.first.localImage!)
+              .existsSync(),
+          isTrue,
+        );
+        await offlineStatusCubit.close();
+      },
+    );
+
+    testWidgets(
+      'LaporanDetailScreen & ImageZoomViewer merender file gambar lokal saat offline',
+      (tester) async {
+        final tempDir = Directory.systemTemp.createTempSync('telu_zoom_local_');
+        addTearDown(() {
+          if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+        });
+        final cachedFile = File('${tempDir.path}/offline_report.png')
+          ..writeAsBytesSync(valid1x1PngBytes);
+
+        final offlineReport = Laporan(
+          id: 88,
+          judul: 'Pipa Bocor Gedung A',
+          lokasi: 'Gedung A Lantai 1',
+          deskripsi: 'Air menetes di koridor.',
+          foto: 'https://offline.invalid/storage/reports/offline.png',
+          localFoto: cachedFile.path,
+          status: 'pending',
+          createdAt: DateTime(2026, 12, 20, 9, 0),
+        );
+
+        final db = LocalDb.inMemory();
+        await db.saveReport(offlineReport);
+
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          BlocProvider(
+            create: (_) => LaporanCubit(db),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: LaporanDetailScreen(laporan: offlineReport),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final previewFinder = find.byType(ZoomableImagePreview);
+        expect(previewFinder, findsOneWidget);
+        final renderedImages = tester.widgetList<Image>(find.byType(Image));
+        expect(renderedImages.any((img) => img.image is FileImage), isTrue);
+
+        await tester.ensureVisible(previewFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(previewFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ImageZoomViewer), findsOneWidget);
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        final zoomedImages = tester.widgetList<Image>(find.byType(Image));
+        expect(zoomedImages.any((img) => img.image is FileImage), isTrue);
+
+        await tester.tap(find.byIcon(Icons.close_rounded));
+        await tester.pumpAndSettle();
+        expect(find.byType(ImageZoomViewer), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          BlocProvider(
+            create: (_) => LaporanCubit(db),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: LaporanFormScreen(laporan: offlineReport),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Foto Tersimpan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'MyApp tidak menampilkan SnackBar "Anda sedang offline, menampilkan data tersimpan" saat offline',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({'auto_login': true});
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final db = LocalDb.inMemory();
+        await tester.pumpWidget(
+          MyApp(db: db, enableConnectivityMonitoring: false),
+        );
+        await tester.pump();
+
+        final splashContext = tester.element(find.byType(SplashScreen));
+        splashContext.read<ConnectivityCubit>().updateStatus(false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(
+          find.text('Anda sedang offline, menampilkan data tersimpan'),
+          findsNothing,
+        );
+        expect(find.byType(SnackBar), findsNothing);
+
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(
+          find.text('Anda sedang offline, menampilkan data tersimpan'),
+          findsNothing,
+        );
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

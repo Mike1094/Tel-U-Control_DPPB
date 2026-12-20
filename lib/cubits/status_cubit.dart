@@ -4,6 +4,7 @@ import '../models/traffic_update.dart';
 import '../services/api_service.dart';
 import '../services/gate_service.dart';
 import '../services/local_db.dart';
+import '../services/offline_image_cache.dart';
 import '../services/traffic_service.dart';
 import 'status_state.dart';
 
@@ -12,14 +13,17 @@ class StatusCubit extends Cubit<StatusState> {
   static const String _syncKey = 'status_last_sync';
 
   final LocalDb db;
+  final OfflineImageCacheService _imageCache;
   final Future<Map<String, dynamic>> Function()? _getGateSummaryFn;
   final Future<Map<String, dynamic>> Function()? _getTrafficSummaryFn;
 
   StatusCubit(
     this.db, {
+    OfflineImageCacheService? imageCache,
     Future<Map<String, dynamic>> Function()? getGateSummaryFn,
     Future<Map<String, dynamic>> Function()? getTrafficSummaryFn,
-  })  : _getGateSummaryFn = getGateSummaryFn,
+  })  : _imageCache = imageCache ?? OfflineImageCacheService.instance,
+        _getGateSummaryFn = getGateSummaryFn,
         _getTrafficSummaryFn = getTrafficSummaryFn,
         super(const StatusState());
 
@@ -46,12 +50,18 @@ class StatusCubit extends Cubit<StatusState> {
     await syncStatus();
   }
 
-  /// Menyinkronkan status gerbang dan lalu lintas terbaru dari server ke SQLite.
+  /// Menyinkronkan status gerbang dan lalu lintas terbaru dari server ke SQLite & cache gambar.
   Future<void> syncStatus({bool notify = false}) async {
     if (state.isSyncing) return;
     emit(state.copyWith(isSyncing: true, isLoading: state.isLoading));
 
     try {
+      final previousTraffic = await db.getTrafficUpdates();
+      final prevById = {
+        for (final u in previousTraffic)
+          if (u.id != null) u.id!: u,
+      };
+
       final results = await Future.wait([
         _getGateSummaryFn?.call() ?? GateService.getSummary(),
         _getTrafficSummaryFn?.call() ?? TrafficService.getLatestSummary(),
@@ -65,24 +75,95 @@ class StatusCubit extends Cubit<StatusState> {
       final updates = List<TrafficUpdate>.from(trafficRes['latest'] ?? []);
       final trafficSummary =
           Map<String, dynamic>.from(trafficRes['summary'] ?? {});
-      final now = DateTime.now();
 
+      final initialUpdates = <TrafficUpdate>[];
+      for (final update in updates) {
+        final prev = update.id != null ? prevById[update.id!] : null;
+        final reusablePath =
+            prev?.image == update.image ? prev?.localImage : null;
+        final existingPath = await _imageCache.resolveExistingCachedPath(
+          update.image,
+          existingLocalPath: reusablePath,
+        );
+        initialUpdates.add(
+          existingPath != null
+              ? update.copyWith(localImage: existingPath)
+              : update,
+        );
+      }
+
+      final now = DateTime.now();
       await db.replaceGates(gates, gateSummary);
-      await db.replaceTrafficUpdates(updates, trafficSummary);
+      await db.replaceTrafficUpdates(initialUpdates, trafficSummary);
       await db.saveLastSync(now, _syncKey);
 
+      if (isClosed) return;
       emit(
         state.copyWith(
           gates: gates,
           gateSummary: gateSummary,
-          trafficUpdates: updates,
+          trafficUpdates: initialUpdates,
           trafficSummary: trafficSummary,
           isOffline: false,
           lastSync: now,
           message: notify ? 'Status gerbang & lalu lintas diperbarui' : null,
         ),
       );
+
+      final pendingImages = initialUpdates.where(
+        (u) =>
+            u.image != null &&
+            u.image!.isNotEmpty &&
+            (u.localImage == null || u.localImage!.isEmpty),
+      );
+
+      await _imageCache.runBounded<TrafficUpdate>(
+        pendingImages,
+        (update) async {
+          final localPath = await _imageCache.cacheImageFromUrl(update.image);
+          if (localPath == null || isClosed) return;
+
+          final idx = state.trafficUpdates.indexWhere(
+            (u) =>
+                (update.id != null && u.id == update.id) ||
+                (update.id == null &&
+                    u.image == update.image &&
+                    u.location == update.location),
+          );
+          if (idx == -1) return;
+          final current = state.trafficUpdates[idx];
+          if (current.image != update.image) return;
+
+          final updated = current.copyWith(localImage: localPath);
+          await db.saveTrafficUpdate(updated);
+          if (isClosed) return;
+
+          final nextList = List<TrafficUpdate>.from(state.trafficUpdates);
+          nextList[idx] = updated;
+          emit(
+            state.copyWith(
+              trafficUpdates: nextList,
+              isLoading: state.isLoading,
+              isSyncing: state.isSyncing,
+              isOffline: state.isOffline,
+              errorText: state.errorText,
+            ),
+          );
+        },
+        concurrency: 4,
+      );
+
+      final activePaths = state.trafficUpdates
+          .map((u) => u.localImage)
+          .whereType<String>()
+          .toSet();
+      final obsoletePaths = previousTraffic
+          .map((u) => u.localImage)
+          .whereType<String>()
+          .where((path) => path.isNotEmpty && !activePaths.contains(path));
+      await _imageCache.deleteCachedImages(obsoletePaths);
     } catch (e) {
+      if (isClosed) return;
       final msg = e.toString().replaceFirst('Exception: ', '');
       final isNetworkErr = e is! ApiException || e.statusCode == 0;
       final hasCache =

@@ -214,8 +214,7 @@ class LaporanDetailScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (current.foto != null &&
-                          current.foto!.isNotEmpty) ...[
+                      if (current.hasFoto) ...[
                         const SizedBox(height: 16),
                         _buildSectionCard(
                           context,
@@ -223,7 +222,8 @@ class LaporanDetailScreen extends StatelessWidget {
                           icon: Icons.photo_rounded,
                           title: 'Foto Bukti Kerusakan',
                           child: ZoomableImagePreview(
-                            imageUrl: current.foto!,
+                            imageUrl: current.foto,
+                            localImagePath: current.localFoto,
                             title: current.judul,
                             heroTag:
                                 'laporan-foto-${current.id ?? current.hashCode}',

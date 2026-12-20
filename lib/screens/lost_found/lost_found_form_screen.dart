@@ -237,6 +237,7 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
                   return ImagePickerField(
                     selectedFile: _selectedImage,
                     existingImageUrl: widget.item?.foto,
+                    existingLocalImagePath: widget.item?.localFoto,
                     label: 'Foto Barang (Opsional)',
                     helperText:
                         'Unggah foto barang agar mudah dikenali pemilik maupun petugas (maks. 2 MB).',

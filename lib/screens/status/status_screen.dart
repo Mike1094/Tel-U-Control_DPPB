@@ -515,10 +515,11 @@ class _StatusScreenState extends State<StatusScreen>
               ),
             ],
           ),
-          if (update.image != null && update.image!.isNotEmpty) ...[
+          if (update.hasImage) ...[
             const SizedBox(height: 12),
             ZoomableImagePreview(
-              imageUrl: update.image!,
+              imageUrl: update.image,
+              localImagePath: update.localImage,
               title: update.location,
               heroTag: 'traffic-foto-${update.id ?? update.hashCode}',
               height: 160,

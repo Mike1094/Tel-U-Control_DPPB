@@ -231,8 +231,7 @@ class LostFoundDetailScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (current.foto != null &&
-                          current.foto!.isNotEmpty) ...[
+                      if (current.hasFoto) ...[
                         const SizedBox(height: 16),
                         _buildSectionCard(
                           context,
@@ -240,7 +239,8 @@ class LostFoundDetailScreen extends StatelessWidget {
                           icon: Icons.photo_rounded,
                           title: 'Foto Barang',
                           child: ZoomableImagePreview(
-                            imageUrl: current.foto!,
+                            imageUrl: current.foto,
+                            localImagePath: current.localFoto,
                             title: current.namaBarang,
                             heroTag:
                                 'lost-found-foto-${current.id ?? current.hashCode}',

@@ -8,6 +8,7 @@ import 'image_zoom_viewer.dart';
 class ImagePickerField extends StatelessWidget {
   final File? selectedFile;
   final String? existingImageUrl;
+  final String? existingLocalImagePath;
   final String label;
   final String helperText;
   final String? previewTitle;
@@ -63,6 +64,7 @@ class ImagePickerField extends StatelessWidget {
     super.key,
     required this.selectedFile,
     this.existingImageUrl,
+    this.existingLocalImagePath,
     required this.label,
     required this.helperText,
     this.previewTitle,
@@ -76,8 +78,17 @@ class ImagePickerField extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasNewFile = selectedFile != null;
-    final hasExistingUrl =
-        existingImageUrl != null && existingImageUrl!.isNotEmpty;
+    bool hasExistingLocal = false;
+    if (existingLocalImagePath != null && existingLocalImagePath!.isNotEmpty) {
+      try {
+        hasExistingLocal = File(existingLocalImagePath!).existsSync();
+      } catch (_) {
+        hasExistingLocal = false;
+      }
+    }
+    final hasExisting =
+        hasExistingLocal ||
+        (existingImageUrl != null && existingImageUrl!.isNotEmpty);
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -110,7 +121,7 @@ class ImagePickerField extends StatelessWidget {
                   text: 'Foto Baru',
                   color: AppColors.success,
                 )
-              else if (hasExistingUrl)
+              else if (hasExisting)
                 const _StatusBadge(
                   text: 'Foto Tersimpan',
                   color: AppColors.info,
@@ -151,9 +162,10 @@ class ImagePickerField extends StatelessWidget {
                   ),
               ],
             ),
-          ] else if (hasExistingUrl) ...[
+          ] else if (hasExisting) ...[
             ZoomableImagePreview(
               imageUrl: existingImageUrl,
+              localImagePath: existingLocalImagePath,
               title: previewTitle ?? label,
               height: 200,
             ),

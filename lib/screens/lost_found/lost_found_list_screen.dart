@@ -499,7 +499,7 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                                     ),
                                   ),
                                 ),
-                                if (item.foto != null && item.foto!.isNotEmpty)
+                                if (item.hasFoto)
                                   const Icon(
                                     Icons.photo_camera_outlined,
                                     size: 16,

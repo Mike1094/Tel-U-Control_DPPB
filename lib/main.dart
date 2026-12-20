@@ -113,11 +113,6 @@ class MyApp extends StatelessWidget {
                   context.read<LostFoundCubit>().syncItems();
                 }
                 context.read<StatusCubit>().syncStatus();
-              } else {
-                showMessage(
-                  'Anda sedang offline, menampilkan data tersimpan',
-                  isError: true,
-                );
               }
             },
           ),

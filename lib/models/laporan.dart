@@ -7,6 +7,7 @@ class Laporan {
   final String lokasi;
   final String deskripsi;
   final String? _rawFoto; // Raw path from API
+  final String? localFoto; // Cached local file path for offline mode
   final String? status;
   final String? feedback;
   final String? pelapor;
@@ -20,6 +21,7 @@ class Laporan {
     required this.lokasi,
     required this.deskripsi,
     String? foto,
+    this.localFoto,
     this.status,
     this.feedback,
     this.pelapor,
@@ -43,6 +45,11 @@ class Laporan {
   
   /// Get raw foto path (for internal use)
   String? get rawFoto => _rawFoto;
+
+  /// True jika laporan memiliki URL foto atau file cache lokal.
+  bool get hasFoto =>
+      (foto != null && foto!.isNotEmpty) ||
+      (localFoto != null && localFoto!.isNotEmpty);
 
   /// Safe int parsing - handles both int and String from JSON
   static int? _parseInt(dynamic value) {
@@ -108,6 +115,8 @@ class Laporan {
     String? lokasi,
     String? deskripsi,
     String? foto,
+    String? localFoto,
+    bool clearLocalFoto = false,
     String? status,
     String? feedback,
     String? pelapor,
@@ -121,6 +130,7 @@ class Laporan {
       lokasi: lokasi ?? this.lokasi,
       deskripsi: deskripsi ?? this.deskripsi,
       foto: foto ?? _rawFoto,
+      localFoto: clearLocalFoto ? null : (localFoto ?? this.localFoto),
       status: status ?? this.status,
       feedback: feedback ?? this.feedback,
       pelapor: pelapor ?? this.pelapor,
@@ -138,6 +148,7 @@ class Laporan {
       'lokasi': lokasi,
       'deskripsi': deskripsi,
       'foto': _rawFoto,
+      'local_foto': localFoto,
       'status': status,
       'feedback': feedback,
       'pelapor': pelapor,
@@ -156,6 +167,7 @@ class Laporan {
       lokasi: map['lokasi']?.toString() ?? '',
       deskripsi: map['deskripsi']?.toString() ?? '',
       foto: map['foto']?.toString(),
+      localFoto: map['local_foto']?.toString(),
       status: map['status']?.toString(),
       feedback: map['feedback']?.toString(),
       pelapor: map['pelapor']?.toString(),
