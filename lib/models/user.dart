@@ -59,6 +59,38 @@ class User {
     };
   }
 
+  /// Mengubah objek User menjadi Map untuk tabel session SQLite
+  Map<String, dynamic> toMap() {
+    return {
+      'user_id': id,
+      'name': name,
+      'email': email,
+      'foto': foto,
+      'role': role,
+      'sub_role': subRole,
+      'phone': phone,
+      'nim_nip': nimNip,
+      'created_at': createdAt?.toIso8601String(),
+    };
+  }
+
+  /// Mengubah baris tabel session SQLite menjadi objek User
+  factory User.fromMap(Map<String, dynamic> map) {
+    return User(
+      id: _parseInt(map['user_id']),
+      name: map['name']?.toString() ?? '',
+      email: map['email']?.toString() ?? '',
+      foto: map['foto']?.toString(),
+      role: map['role']?.toString(),
+      subRole: map['sub_role']?.toString(),
+      phone: map['phone']?.toString(),
+      nimNip: map['nim_nip']?.toString(),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
+    );
+  }
+
   bool get isAdmin => role?.toLowerCase() == 'admin';
   bool get isSatpam => role?.toLowerCase() == 'satpam';
   bool get isCivitas => role?.toLowerCase() == 'civitas';

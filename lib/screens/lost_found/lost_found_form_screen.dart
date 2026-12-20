@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/lost_found_cubit.dart';
+import '../../cubits/lost_found_state.dart';
 import '../../models/lost_found.dart';
-import '../../services/lost_found_service.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/gradient_button.dart';
 import '../../widgets/image_picker_field.dart';
@@ -26,7 +28,6 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
   final ImagePicker _picker = ImagePicker();
   File? _selectedImage;
   late String _jenis;
-  bool _isLoading = false;
 
   bool get isEdit => widget.item != null;
 
@@ -63,55 +64,32 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    final cubit = context.read<LostFoundCubit>();
+    final item = LostFound(
+      id: widget.item?.id,
+      jenis: _jenis,
+      namaBarang: _namaController.text.trim(),
+      lokasi: _lokasiController.text.trim(),
+      deskripsi: _deskripsiController.text.trim(),
+      status: widget.item?.status,
+    );
 
-    try {
-      final item = LostFound(
-        id: widget.item?.id,
-        jenis: _jenis,
-        namaBarang: _namaController.text.trim(),
-        lokasi: _lokasiController.text.trim(),
-        deskripsi: _deskripsiController.text.trim(),
-        status: widget.item?.status,
+    final bool success;
+    if (isEdit) {
+      success = await cubit.updateItem(
+        widget.item!.id!,
+        item,
+        fotoFile: _selectedImage,
       );
+    } else {
+      success = await cubit.createItem(
+        item,
+        fotoFile: _selectedImage,
+      );
+    }
 
-      if (isEdit) {
-        await LostFoundService.update(
-          widget.item!.id!,
-          item,
-          fotoFile: _selectedImage,
-        );
-      } else {
-        await LostFoundService.create(
-          item,
-          fotoFile: _selectedImage,
-        );
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              isEdit ? 'Data berhasil diperbarui' : 'Data berhasil dibuat',
-            ),
-            backgroundColor: AppColors.success,
-          ),
-        );
-        Navigator.pop(context, true);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: AppColors.danger,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+    if (success && mounted) {
+      Navigator.pop(context, true);
     }
   }
 
@@ -254,26 +232,35 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              ImagePickerField(
-                selectedFile: _selectedImage,
-                existingImageUrl: widget.item?.foto,
-                label: 'Foto Barang (Opsional)',
-                helperText:
-                    'Unggah foto barang agar mudah dikenali pemilik maupun petugas (maks. 2 MB).',
-                previewTitle: _namaController.text.trim().isNotEmpty
-                    ? _namaController.text.trim()
-                    : 'Foto Barang',
-                enabled: !_isLoading,
-                onPickCamera: () => _pickImage(ImageSource.camera),
-                onPickGallery: () => _pickImage(ImageSource.gallery),
-                onClearSelected: () => setState(() => _selectedImage = null),
+              BlocBuilder<LostFoundCubit, LostFoundState>(
+                builder: (context, state) {
+                  return ImagePickerField(
+                    selectedFile: _selectedImage,
+                    existingImageUrl: widget.item?.foto,
+                    label: 'Foto Barang (Opsional)',
+                    helperText:
+                        'Unggah foto barang agar mudah dikenali pemilik maupun petugas (maks. 2 MB).',
+                    previewTitle: _namaController.text.trim().isNotEmpty
+                        ? _namaController.text.trim()
+                        : 'Foto Barang',
+                    enabled: !state.isSaving,
+                    onPickCamera: () => _pickImage(ImageSource.camera),
+                    onPickGallery: () => _pickImage(ImageSource.gallery),
+                    onClearSelected: () =>
+                        setState(() => _selectedImage = null),
+                  );
+                },
               ),
               const SizedBox(height: 28),
-              GradientButton(
-                text: isEdit ? 'Simpan Perubahan' : 'Kirim Data',
-                icon: isEdit ? Icons.save_rounded : Icons.send_rounded,
-                isLoading: _isLoading,
-                onPressed: _submit,
+              BlocBuilder<LostFoundCubit, LostFoundState>(
+                builder: (context, state) {
+                  return GradientButton(
+                    text: isEdit ? 'Simpan Perubahan' : 'Kirim Data',
+                    icon: isEdit ? Icons.save_rounded : Icons.send_rounded,
+                    isLoading: state.isSaving,
+                    onPressed: _submit,
+                  );
+                },
               ),
             ],
           ),

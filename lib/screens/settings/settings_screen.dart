@@ -1,68 +1,31 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../config/api_config.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../config/app_theme.dart';
-import '../../services/settings_service.dart';
-import '../../services/theme_provider.dart';
+import '../../cubits/settings_cubit.dart';
+import '../../cubits/settings_state.dart';
+import '../../cubits/theme_cubit.dart';
 import '../../widgets/api_settings_dialog.dart';
 import '../../widgets/curved_gradient_header.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  bool _autoLogin = true;
-  String _currentUrl = ApiConfig.baseUrl;
-  bool _isLoading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSettings();
-  }
-
-  Future<void> _loadSettings() async {
-    final autoLogin = await SettingsService.getAutoLogin();
-    final url = await ApiConfig.getBaseUrl();
-    if (mounted) {
-      setState(() {
-        _autoLogin = autoLogin;
-        _currentUrl = url;
-        _isLoading = false;
-      });
-    }
-  }
-
-  Future<void> _toggleAutoLogin(bool value) async {
-    await SettingsService.setAutoLogin(value);
-    if (mounted) {
-      setState(() => _autoLogin = value);
-    }
-  }
-
-  Future<void> _openApiSettings() async {
-    final result = await ApiSettingsDialog.show(context);
-    if (result == true && mounted) {
-      await _loadSettings();
-    }
+  Future<void> _openApiSettings(BuildContext context) async {
+    await ApiSettingsDialog.show(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    ThemeProvider? themeProvider;
+    ThemeCubit? themeCubit;
     try {
-      themeProvider = Provider.of<ThemeProvider>(context);
-    } on ProviderNotFoundException {
-      themeProvider = null;
+      themeCubit = context.watch<ThemeCubit>();
+    } catch (_) {
+      themeCubit = null;
     }
 
     final topPadding = MediaQuery.of(context).padding.top;
     final isDark =
-        themeProvider?.isDarkMode ?? (Theme.of(context).brightness == Brightness.dark);
+        themeCubit?.isDark ?? (Theme.of(context).brightness == Brightness.dark);
 
     return Scaffold(
       body: Column(
@@ -115,138 +78,146 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           Expanded(
-            child: _isLoading
-                ? const Center(
+            child: BlocBuilder<SettingsCubit, SettingsState>(
+              builder: (context, settingsState) {
+                if (settingsState.isLoading) {
+                  return const Center(
                     child: CircularProgressIndicator(color: AppColors.primary),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(20),
-                    children: [
-                      const _SectionTitle('Tampilan'),
-                      const SizedBox(height: 10),
-                      _SettingCard(
-                        isDark: isDark,
-                        child: SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 4,
+                  );
+                }
+
+                final settingsCubit = context.read<SettingsCubit>();
+
+                return ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    const _SectionTitle('Tampilan'),
+                    const SizedBox(height: 10),
+                    _SettingCard(
+                      isDark: isDark,
+                      child: SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        secondary: const _SettingIconBox(
+                          icon: Icons.dark_mode_rounded,
+                          color: AppColors.primary,
+                        ),
+                        title: const Text(
+                          'Mode Gelap',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Tema gelap nyaman di mata saat malam hari',
+                          style: TextStyle(
+                            color: AppColors.textGrey,
+                            fontSize: 12.5,
                           ),
-                          secondary: const _SettingIconBox(
-                            icon: Icons.dark_mode_rounded,
+                        ),
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: AppColors.primary,
+                        value: isDark,
+                        onChanged: themeCubit == null
+                            ? null
+                            : (val) => themeCubit!.setDarkMode(val),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const _SectionTitle('Keamanan & Sesi'),
+                    const SizedBox(height: 10),
+                    _SettingCard(
+                      isDark: isDark,
+                      child: SwitchListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        secondary: const _SettingIconBox(
+                          icon: Icons.login_rounded,
+                          color: AppColors.success,
+                        ),
+                        title: const Text(
+                          'Login Otomatis',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Masuk otomatis menggunakan sesi tersimpan',
+                          style: TextStyle(
+                            color: AppColors.textGrey,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: AppColors.primary,
+                        value: settingsState.autoLogin,
+                        onChanged: settingsCubit.setAutoLogin,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const _SectionTitle('Server & Jaringan'),
+                    const SizedBox(height: 10),
+                    _SettingCard(
+                      isDark: isDark,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        leading: const _SettingIconBox(
+                          icon: Icons.dns_rounded,
+                          color: AppColors.info,
+                        ),
+                        title: const Text(
+                          'Pengaturan Server API',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          settingsState.apiBaseUrl,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textGrey,
+                            fontSize: 12,
+                          ),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.textGrey,
+                        ),
+                        onTap: () => _openApiSettings(context),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
                             color: AppColors.primary,
                           ),
-                          title: const Text(
-                            'Mode Gelap',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: const Text(
-                            'Tema gelap nyaman di mata saat malam hari',
-                            style: TextStyle(
-                              color: AppColors.textGrey,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: AppColors.primary,
-                          value: isDark,
-                          onChanged: themeProvider == null
-                              ? null
-                              : (val) => themeProvider!.setDarkMode(val),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      const _SectionTitle('Keamanan & Sesi'),
-                      const SizedBox(height: 10),
-                      _SettingCard(
-                        isDark: isDark,
-                        child: SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 4,
-                          ),
-                          secondary: const _SettingIconBox(
-                            icon: Icons.login_rounded,
-                            color: AppColors.success,
-                          ),
-                          title: const Text(
-                            'Login Otomatis',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: const Text(
-                            'Masuk otomatis menggunakan sesi tersimpan',
-                            style: TextStyle(
-                              color: AppColors.textGrey,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: AppColors.primary,
-                          value: _autoLogin,
-                          onChanged: _toggleAutoLogin,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      const _SectionTitle('Server & Jaringan'),
-                      const SizedBox(height: 10),
-                      _SettingCard(
-                        isDark: isDark,
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 6,
-                          ),
-                          leading: const _SettingIconBox(
-                            icon: Icons.dns_rounded,
-                            color: AppColors.info,
-                          ),
-                          title: const Text(
-                            'Pengaturan Server API',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            _currentUrl,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textGrey,
-                              fontSize: 12,
-                            ),
-                          ),
-                          trailing: const Icon(
-                            Icons.chevron_right_rounded,
-                            color: AppColors.textGrey,
-                          ),
-                          onTap: _openApiSettings,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(
-                              Icons.info_outline_rounded,
-                              color: AppColors.primary,
-                            ),
-                            SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Gunakan Pengaturan Server API untuk beralih antara server lokal LAN dan server produksi Tel-U Control.',
-                                style: TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 12.5,
-                                ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Gunakan Pengaturan Server API untuk beralih antara server lokal LAN dan server produksi Tel-U Control.',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 12.5,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ],
       ),

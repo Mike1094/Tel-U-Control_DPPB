@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../config/api_config.dart';
 import '../config/app_theme.dart';
+import '../cubits/settings_cubit.dart';
 
 /// Dialog widget untuk mengubah pengaturan API URL
 class ApiSettingsDialog extends StatefulWidget {
@@ -87,7 +89,20 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
     setState(() => _isLoading = true);
 
     try {
-      await ApiConfig.setBaseUrl(url);
+      SettingsCubit? settingsCubit;
+      try {
+        settingsCubit = context.read<SettingsCubit>();
+      } catch (_) {
+        settingsCubit = null;
+      }
+
+      if (settingsCubit != null) {
+        final ok = await settingsCubit.setApiBaseUrl(url);
+        if (!ok) return;
+      } else {
+        await ApiConfig.setBaseUrl(url);
+      }
+
       if (mounted) {
         Navigator.of(context).pop(true);
       }

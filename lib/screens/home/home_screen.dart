@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/auth_cubit.dart';
+import '../../cubits/auth_state.dart';
+import '../../cubits/connectivity_cubit.dart';
+import '../../cubits/laporan_cubit.dart';
+import '../../cubits/laporan_state.dart';
+import '../../cubits/lost_found_cubit.dart';
+import '../../cubits/lost_found_state.dart';
+import '../../cubits/navigation_cubit.dart';
 import '../../models/laporan.dart';
 import '../../models/user.dart';
-import '../../services/auth_service.dart';
-import '../../services/laporan_service.dart';
-import '../../services/lost_found_service.dart';
 import '../../widgets/curved_gradient_header.dart';
 import '../../widgets/status_theme_bar.dart';
 import '../auth/login_screen.dart';
@@ -16,148 +22,92 @@ import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
 import '../status/status_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final navigationCubit = context.read<NavigationCubit>();
+
     final screens = [
-      DashboardTab(
-        onSelectTab: (index) => setState(() => _currentIndex = index),
-      ),
+      DashboardTab(onSelectTab: navigationCubit.setIndex),
       const LaporanListScreen(),
       const LostFoundListScreen(),
       const ProfileScreen(),
     ];
 
-    return Scaffold(
-      body: screens[_currentIndex],
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
+    return BlocBuilder<NavigationCubit, int>(
+      builder: (context, currentIndex) {
+        final safeIndex = currentIndex.clamp(0, screens.length - 1);
+        return Scaffold(
+          body: screens[safeIndex],
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, -4),
+                ),
+              ],
             ),
-          ],
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: Theme.of(context).cardColor,
-          elevation: 0,
-          selectedItemColor: AppColors.primary,
-          unselectedItemColor: AppColors.textGrey,
-          selectedFontSize: 12,
-          unselectedFontSize: 12,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home_rounded),
-              label: 'Home',
+            child: BottomNavigationBar(
+              currentIndex: safeIndex,
+              onTap: navigationCubit.setIndex,
+              type: BottomNavigationBarType.fixed,
+              backgroundColor: Theme.of(context).cardColor,
+              elevation: 0,
+              selectedItemColor: AppColors.primary,
+              unselectedItemColor: AppColors.textGrey,
+              selectedFontSize: 12,
+              unselectedFontSize: 12,
+              items: const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_outlined),
+                  activeIcon: Icon(Icons.home_rounded),
+                  label: 'Home',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.build_circle_outlined),
+                  activeIcon: Icon(Icons.build_circle_rounded),
+                  label: 'Kerusakan',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.inventory_2_outlined),
+                  activeIcon: Icon(Icons.inventory_2_rounded),
+                  label: 'Lost & Found',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person_outline_rounded),
+                  activeIcon: Icon(Icons.person_rounded),
+                  label: 'Profil',
+                ),
+              ],
             ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.build_circle_outlined),
-              activeIcon: Icon(Icons.build_circle_rounded),
-              label: 'Kerusakan',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.inventory_2_outlined),
-              activeIcon: Icon(Icons.inventory_2_rounded),
-              label: 'Lost & Found',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline_rounded),
-              activeIcon: Icon(Icons.person_rounded),
-              label: 'Profil',
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-class DashboardTab extends StatefulWidget {
+class DashboardTab extends StatelessWidget {
   final ValueChanged<int>? onSelectTab;
 
   const DashboardTab({super.key, this.onSelectTab});
 
-  @override
-  State<DashboardTab> createState() => _DashboardTabState();
-}
+  Future<void> _syncAll(BuildContext context) async {
+    final authCubit = context.read<AuthCubit>();
+    final laporanCubit = context.read<LaporanCubit>();
+    final lostFoundCubit = context.read<LostFoundCubit>();
 
-class _DashboardTabState extends State<DashboardTab> {
-  User? _user;
-  List<Laporan> _recentLaporan = [];
-  int _laporanCount = 0;
-  int _lostFoundCount = 0;
-  bool _isSyncing = true;
-  bool _isOffline = false;
-  DateTime _lastSync = DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    _initDashboard();
-  }
-
-  Future<void> _initDashboard() async {
-    final cached = await AuthService.getCachedUser();
-    if (!mounted) return;
-    if (cached != null) {
-      setState(() => _user = cached);
-    }
-    await _loadSummary();
-  }
-
-  Future<void> _loadSummary() async {
-    if (!mounted) return;
-    setState(() => _isSyncing = true);
-
-    final userFuture = AuthService.resolveCurrentUser();
-    bool hasError = false;
-    List<Laporan> fetchedLaporan = _recentLaporan;
-    int lostCount = _lostFoundCount;
-
-    try {
-      fetchedLaporan = await LaporanService.getAll();
-    } catch (_) {
-      hasError = true;
-    }
-
-    try {
-      final lostItems = await LostFoundService.getAll();
-      lostCount = lostItems.length;
-    } catch (_) {
-      hasError = true;
-    }
-
-    final resolvedUser = await userFuture;
-    if (!mounted) return;
-
-    setState(() {
-      if (resolvedUser != null) {
-        _user = resolvedUser;
-      }
-      _recentLaporan = fetchedLaporan;
-      _laporanCount = fetchedLaporan.length;
-      _lostFoundCount = lostCount;
-      _isOffline = hasError;
-      _isSyncing = false;
-      _lastSync = DateTime.now();
-    });
+    await Future.wait([
+      authCubit.refreshProfile(),
+      laporanCubit.syncReports(notify: true),
+      lostFoundCubit.syncItems(),
+    ]);
   }
 
   String _roleLabel(String? role) {
@@ -205,17 +155,25 @@ class _DashboardTabState extends State<DashboardTab> {
     );
 
     if (confirmed == true && context.mounted) {
-      await AuthService.logout();
+      final laporanCubit = context.read<LaporanCubit>();
+      final lostFoundCubit = context.read<LostFoundCubit>();
+      final authCubit = context.read<AuthCubit>();
+      final navigationCubit = context.read<NavigationCubit>();
+
+      await laporanCubit.clear();
+      await lostFoundCubit.clear();
+      await authCubit.logout();
+      navigationCubit.reset();
+
       if (!context.mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
         (route) => false,
       );
     }
   }
 
-  void _showProfileSheet(BuildContext context) {
-    final user = _user;
+  void _showProfileSheet(BuildContext context, User? user) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).cardColor,
@@ -301,7 +259,7 @@ class _DashboardTabState extends State<DashboardTab> {
                           Navigator.pop(sheetContext);
                           Navigator.push(
                             context,
-                            MaterialPageRoute(
+                            MaterialPageRoute<void>(
                               builder: (_) => const SettingsScreen(),
                             ),
                           );
@@ -351,291 +309,325 @@ class _DashboardTabState extends State<DashboardTab> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final syncTime = DateFormat('HH:mm').format(_lastSync);
-    final statusText = _isSyncing
-        ? 'Menyinkronkan data...'
-        : _isOffline
-            ? 'Mode offline • periksa koneksi server'
-            : 'Online • sinkron pukul $syncTime';
 
-    return Column(
-      children: [
-        CurvedGradientHeader(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Image.asset(
-                      'assets/LogoTU.png',
-                      width: 34,
-                      height: 34,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _user == null
-                              ? 'Halo, Civitas'
-                              : 'Halo, ${_user!.name}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _roleLabel(_user?.role),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: () => _showProfileSheet(context),
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: CircleAvatar(
-                        radius: 20,
-                        backgroundColor: AppColors.primary.withValues(alpha: 0.14),
-                        child: Text(
-                          _user?.name.isNotEmpty == true
-                              ? _user!.name[0].toUpperCase()
-                              : 'T',
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: HeaderStatBox(
-                      icon: Icons.build_circle_rounded,
-                      value: '$_laporanCount',
-                      label: 'Laporan Kerusakan',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: HeaderStatBox(
-                      icon: Icons.inventory_2_rounded,
-                      value: '$_lostFoundCount',
-                      label: 'Lost & Found',
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        StatusThemeBar(
-          isOffline: _isOffline,
-          isSyncing: _isSyncing,
-          statusText: statusText,
-          onSync: _loadSummary,
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            color: AppColors.primary,
-            onRefresh: _loadSummary,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-              children: [
-                const Text(
-                  'Menu Layanan',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 14),
-                GridView.count(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.08,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
+    return BlocBuilder<AuthCubit, AuthState>(
+      builder: (context, authState) {
+        return BlocBuilder<LaporanCubit, LaporanState>(
+          builder: (context, laporanState) {
+            return BlocBuilder<LostFoundCubit, LostFoundState>(
+              builder: (context, lostFoundState) {
+                final isOnline = context.watch<ConnectivityCubit>().state;
+                final user = authState.user;
+                final isSyncing =
+                    laporanState.isSyncing || lostFoundState.isSyncing;
+                final isOffline = !isOnline ||
+                    authState.isOfflineSession ||
+                    laporanState.isOffline ||
+                    lostFoundState.isOffline;
+                final lastSync =
+                    laporanState.lastSync ?? lostFoundState.lastSync;
+
+                return Column(
                   children: [
-                    _buildMenuCard(
-                      context,
-                      isDark: isDark,
-                      icon: Icons.build_circle_rounded,
-                      title: 'Laporan Kerusakan',
-                      subtitle: 'Aduan fasilitas & SLA',
-                      color: AppColors.primary,
-                      onTap: () {
-                        if (widget.onSelectTab != null) {
-                          widget.onSelectTab!(1);
-                        } else {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LaporanListScreen(),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                    _buildMenuCard(
-                      context,
-                      isDark: isDark,
-                      icon: Icons.search_off_rounded,
-                      title: 'Barang Hilang',
-                      subtitle: 'Laporkan barang hilang',
-                      color: AppColors.warning,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const LostFoundListScreen(
-                            initialFilter: 'hilang',
+                    CurvedGradientHeader(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Image.asset(
+                                  'assets/LogoTU.png',
+                                  width: 34,
+                                  height: 34,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      user == null
+                                          ? 'Halo, Civitas'
+                                          : 'Halo, ${user.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _roleLabel(user?.role),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              GestureDetector(
+                                onTap: () => _showProfileSheet(context, user),
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: const BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor:
+                                        AppColors.primary.withValues(alpha: 0.14),
+                                    child: Text(
+                                      user?.name.isNotEmpty == true
+                                          ? user!.name[0].toUpperCase()
+                                          : 'T',
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                    ),
-                    _buildMenuCard(
-                      context,
-                      isDark: isDark,
-                      icon: Icons.inventory_2_rounded,
-                      title: 'Barang Temuan',
-                      subtitle: 'Catat barang temuan',
-                      color: AppColors.success,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const LostFoundListScreen(
-                            initialFilter: 'ditemukan',
+                          const SizedBox(height: 22),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: HeaderStatBox(
+                                  icon: Icons.build_circle_rounded,
+                                  value: '${laporanState.reports.length}',
+                                  label: 'Laporan Kerusakan',
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: HeaderStatBox(
+                                  icon: Icons.inventory_2_rounded,
+                                  value: '${lostFoundState.items.length}',
+                                  label: 'Lost & Found',
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                    _buildMenuCard(
-                      context,
-                      isDark: isDark,
-                      icon: Icons.list_alt_rounded,
-                      title: 'Semua Lost & Found',
-                      subtitle: 'Pantau barang kampus',
-                      color: AppColors.info,
-                      onTap: () {
-                        if (widget.onSelectTab != null) {
-                          widget.onSelectTab!(2);
-                        } else {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LostFoundListScreen(),
+                    StatusThemeBar(
+                      isOffline: isOffline,
+                      isSyncing: isSyncing,
+                      lastSync: lastSync,
+                      onSync: () => _syncAll(context),
+                    ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        color: AppColors.primary,
+                        onRefresh: () => _syncAll(context),
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+                          children: [
+                            const Text(
+                              'Menu Layanan',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          );
-                        }
-                      },
-                    ),
-                    _buildMenuCard(
-                      context,
-                      isDark: isDark,
-                      icon: Icons.door_front_door_rounded,
-                      title: 'Status Gate',
-                      subtitle: 'Kondisi gerbang kampus',
-                      color: const Color(0xFF8E44AD),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const StatusScreen(initialTab: 0),
-                        ),
-                      ),
-                    ),
-                    _buildMenuCard(
-                      context,
-                      isDark: isDark,
-                      icon: Icons.traffic_rounded,
-                      title: 'Info Kemacetan',
-                      subtitle: 'Pantau lalu lintas',
-                      color: const Color(0xFFE84393),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const StatusScreen(initialTab: 1),
+                            const SizedBox(height: 14),
+                            GridView.count(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
+                              childAspectRatio: 1.08,
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              children: [
+                                _buildMenuCard(
+                                  context,
+                                  isDark: isDark,
+                                  icon: Icons.build_circle_rounded,
+                                  title: 'Laporan Kerusakan',
+                                  subtitle: 'Aduan fasilitas & SLA',
+                                  color: AppColors.primary,
+                                  onTap: () {
+                                    if (onSelectTab != null) {
+                                      onSelectTab!(1);
+                                    } else {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const LaporanListScreen(),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                                _buildMenuCard(
+                                  context,
+                                  isDark: isDark,
+                                  icon: Icons.search_off_rounded,
+                                  title: 'Barang Hilang',
+                                  subtitle: 'Laporkan barang hilang',
+                                  color: AppColors.warning,
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const LostFoundListScreen(
+                                        initialFilter: 'hilang',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                _buildMenuCard(
+                                  context,
+                                  isDark: isDark,
+                                  icon: Icons.inventory_2_rounded,
+                                  title: 'Barang Temuan',
+                                  subtitle: 'Catat barang temuan',
+                                  color: AppColors.success,
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const LostFoundListScreen(
+                                        initialFilter: 'ditemukan',
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                _buildMenuCard(
+                                  context,
+                                  isDark: isDark,
+                                  icon: Icons.list_alt_rounded,
+                                  title: 'Semua Lost & Found',
+                                  subtitle: 'Pantau barang kampus',
+                                  color: AppColors.info,
+                                  onTap: () {
+                                    if (onSelectTab != null) {
+                                      onSelectTab!(2);
+                                    } else {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const LostFoundListScreen(),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                                _buildMenuCard(
+                                  context,
+                                  isDark: isDark,
+                                  icon: Icons.door_front_door_rounded,
+                                  title: 'Status Gate',
+                                  subtitle: 'Kondisi gerbang kampus',
+                                  color: const Color(0xFF8E44AD),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const StatusScreen(initialTab: 0),
+                                    ),
+                                  ),
+                                ),
+                                _buildMenuCard(
+                                  context,
+                                  isDark: isDark,
+                                  icon: Icons.traffic_rounded,
+                                  title: 'Info Kemacetan',
+                                  subtitle: 'Pantau lalu lintas',
+                                  color: const Color(0xFFE84393),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const StatusScreen(initialTab: 1),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (laporanState.reports.isNotEmpty) ...[
+                              const SizedBox(height: 22),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'Laporan Terbaru',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    onPressed: () {
+                                      if (onSelectTab != null) {
+                                        onSelectTab!(1);
+                                      } else {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                const LaporanListScreen(),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Text(
+                                      'Lihat Semua',
+                                      style: TextStyle(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              for (var i = 0;
+                                  i < laporanState.reports.take(3).length;
+                                  i++)
+                                _buildRecentLaporanCard(
+                                  context,
+                                  laporanState.reports[i],
+                                  isDark,
+                                  i,
+                                ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
                   ],
-                ),
-                if (_recentLaporan.isNotEmpty) ...[
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Laporan Terbaru',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          if (widget.onSelectTab != null) {
-                            widget.onSelectTab!(1);
-                          } else {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const LaporanListScreen(),
-                              ),
-                            );
-                          }
-                        },
-                        child: const Text(
-                          'Lihat Semua',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < _recentLaporan.take(3).length; i++)
-                    _buildRecentLaporanCard(
-                      context,
-                      _recentLaporan[i],
-                      isDark,
-                      i,
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 
@@ -662,31 +654,31 @@ class _DashboardTabState extends State<DashboardTab> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Icon(icon, size: 25, color: color),
+                  child: Icon(icon, size: 28, color: color),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   title,
+                  textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
                     fontSize: 14,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
                   subtitle,
+                  textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -727,12 +719,10 @@ class _DashboardTabState extends State<DashboardTab> {
           borderRadius: BorderRadius.circular(20),
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute(
+            MaterialPageRoute<void>(
               builder: (_) => LaporanDetailScreen(laporan: laporan),
             ),
-          ).then((changed) {
-            if (changed == true) _loadSummary();
-          }),
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(

@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/laporan_cubit.dart';
+import '../../cubits/laporan_state.dart';
 import '../../models/laporan.dart';
-import '../../services/laporan_service.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/gradient_button.dart';
 import '../../widgets/image_picker_field.dart';
@@ -24,7 +26,6 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
   final _deskripsiController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   File? _selectedImage;
-  bool _isLoading = false;
 
   bool get isEdit => widget.laporan != null;
 
@@ -60,55 +61,30 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    final cubit = context.read<LaporanCubit>();
+    final laporan = Laporan(
+      id: widget.laporan?.id,
+      judul: _judulController.text.trim(),
+      lokasi: _lokasiController.text.trim(),
+      deskripsi: _deskripsiController.text.trim(),
+    );
 
-    try {
-      final laporan = Laporan(
-        id: widget.laporan?.id,
-        judul: _judulController.text.trim(),
-        lokasi: _lokasiController.text.trim(),
-        deskripsi: _deskripsiController.text.trim(),
+    final bool success;
+    if (isEdit) {
+      success = await cubit.updateReport(
+        widget.laporan!.id!,
+        laporan,
+        fotoFile: _selectedImage,
       );
+    } else {
+      success = await cubit.createReport(
+        laporan,
+        fotoFile: _selectedImage,
+      );
+    }
 
-      if (isEdit) {
-        await LaporanService.update(
-          widget.laporan!.id!,
-          laporan,
-          fotoFile: _selectedImage,
-        );
-      } else {
-        await LaporanService.create(
-          laporan,
-          fotoFile: _selectedImage,
-        );
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              isEdit
-                  ? 'Laporan berhasil diperbarui'
-                  : 'Laporan berhasil dibuat',
-            ),
-            backgroundColor: AppColors.success,
-          ),
-        );
-        Navigator.pop(context, true);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: AppColors.danger,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+    if (success && mounted) {
+      Navigator.pop(context, true);
     }
   }
 
@@ -206,26 +182,35 @@ class _LaporanFormScreenState extends State<LaporanFormScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              ImagePickerField(
-                selectedFile: _selectedImage,
-                existingImageUrl: widget.laporan?.foto,
-                label: 'Foto Bukti Kerusakan (Opsional)',
-                helperText:
-                    'Unggah foto kondisi fasilitas agar petugas mudah menindaklanjuti (maks. 2 MB).',
-                previewTitle: _judulController.text.trim().isNotEmpty
-                    ? _judulController.text.trim()
-                    : 'Foto Laporan',
-                enabled: !_isLoading,
-                onPickCamera: () => _pickImage(ImageSource.camera),
-                onPickGallery: () => _pickImage(ImageSource.gallery),
-                onClearSelected: () => setState(() => _selectedImage = null),
+              BlocBuilder<LaporanCubit, LaporanState>(
+                builder: (context, state) {
+                  return ImagePickerField(
+                    selectedFile: _selectedImage,
+                    existingImageUrl: widget.laporan?.foto,
+                    label: 'Foto Bukti Kerusakan (Opsional)',
+                    helperText:
+                        'Unggah foto kondisi fasilitas agar petugas mudah menindaklanjuti (maks. 2 MB).',
+                    previewTitle: _judulController.text.trim().isNotEmpty
+                        ? _judulController.text.trim()
+                        : 'Foto Laporan',
+                    enabled: !state.isSaving,
+                    onPickCamera: () => _pickImage(ImageSource.camera),
+                    onPickGallery: () => _pickImage(ImageSource.gallery),
+                    onClearSelected: () =>
+                        setState(() => _selectedImage = null),
+                  );
+                },
               ),
               const SizedBox(height: 28),
-              GradientButton(
-                text: isEdit ? 'Simpan Perubahan' : 'Kirim Laporan',
-                icon: isEdit ? Icons.save_rounded : Icons.send_rounded,
-                isLoading: _isLoading,
-                onPressed: _submit,
+              BlocBuilder<LaporanCubit, LaporanState>(
+                builder: (context, state) {
+                  return GradientButton(
+                    text: isEdit ? 'Simpan Perubahan' : 'Kirim Laporan',
+                    icon: isEdit ? Icons.save_rounded : Icons.send_rounded,
+                    isLoading: state.isSaving,
+                    onPressed: _submit,
+                  );
+                },
               ),
             ],
           ),

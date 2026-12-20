@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/status_cubit.dart';
+import '../../cubits/status_state.dart';
 import '../../models/gate.dart';
 import '../../models/traffic_update.dart';
-import '../../services/gate_service.dart';
-import '../../services/traffic_service.dart';
 import '../../widgets/curved_gradient_header.dart';
 import '../../widgets/image_zoom_viewer.dart';
 import '../../widgets/info_view.dart';
@@ -21,12 +22,6 @@ class StatusScreen extends StatefulWidget {
 class _StatusScreenState extends State<StatusScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  List<Gate> _gates = [];
-  Map<String, dynamic> _gateSummary = {};
-  List<TrafficUpdate> _trafficUpdates = [];
-  Map<String, dynamic> _trafficSummary = {};
-  bool _isLoading = true;
-  String? _error;
 
   @override
   void initState() {
@@ -36,51 +31,25 @@ class _StatusScreenState extends State<StatusScreen>
       vsync: this,
       initialIndex: widget.initialTab.clamp(0, 1),
     );
-    _loadData();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.read<StatusCubit>();
+      final st = cubit.state;
+      if (st.gates.isEmpty &&
+          st.trafficUpdates.isEmpty &&
+          !st.isLoading &&
+          !st.isSyncing &&
+          st.lastSync == null) {
+        cubit.loadStatus();
+      }
+    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
-    try {
-      final results = await Future.wait([
-        GateService.getSummary(),
-        TrafficService.getLatestSummary(),
-      ]);
-
-      final gateRes = results[0];
-      final trafficRes = results[1];
-
-      if (mounted) {
-        setState(() {
-          _gates = List<Gate>.from(gateRes['gates'] ?? []);
-          _gateSummary = Map<String, dynamic>.from(gateRes['summary'] ?? {});
-          _trafficUpdates = List<TrafficUpdate>.from(
-            trafficRes['latest'] ?? [],
-          );
-          _trafficSummary = Map<String, dynamic>.from(
-            trafficRes['summary'] ?? {},
-          );
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
-          _isLoading = false;
-        });
-      }
-    }
   }
 
   Color _trafficColor(String? status) {
@@ -102,152 +71,163 @@ class _StatusScreenState extends State<StatusScreen>
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final openGatesCount = _gates.where((g) => g.isOpen).length;
 
-    return Scaffold(
-      body: Column(
-        children: [
-          CurvedGradientHeader(
-            padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    return BlocBuilder<StatusCubit, StatusState>(
+      builder: (context, state) {
+        final cubit = context.read<StatusCubit>();
+        final gates = state.gates;
+        final trafficUpdates = state.trafficUpdates;
+        final openGatesCount = gates.where((g) => g.isOpen).length;
+
+        return Scaffold(
+          body: Column(
+            children: [
+              CurvedGradientHeader(
+                padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (Navigator.canPop(context)) ...[
-                      HeaderCircleButton(
-                        icon: Icons.arrow_back_rounded,
-                        onTap: () => Navigator.pop(context),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Status Kampus',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
+                    Row(
+                      children: [
+                        if (Navigator.canPop(context)) ...[
+                          HeaderCircleButton(
+                            icon: Icons.arrow_back_rounded,
+                            onTap: () => Navigator.pop(context),
                           ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Kondisi pintu gerbang & lalu lintas real-time',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 13,
-                            ),
-                          ),
+                          const SizedBox(width: 10),
                         ],
-                      ),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Status Kampus',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Kondisi pintu gerbang & lalu lintas real-time',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        HeaderCircleButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Muat Ulang',
+                          onTap: () => cubit.syncStatus(notify: true),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    HeaderCircleButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Muat Ulang',
-                      onTap: _loadData,
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: HeaderStatBox(
+                            icon: Icons.door_sliding_rounded,
+                            value: '$openGatesCount/${gates.length}',
+                            label: 'Gerbang Buka',
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: HeaderStatBox(
+                            icon: Icons.traffic_rounded,
+                            value: '${trafficUpdates.length}',
+                            label: 'Info Lalu Lintas',
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: HeaderStatBox(
-                        icon: Icons.door_sliding_rounded,
-                        value: '$openGatesCount/${_gates.length}',
-                        label: 'Gerbang Buka',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: HeaderStatBox(
-                        icon: Icons.traffic_rounded,
-                        value: '${_trafficUpdates.length}',
-                        label: 'Info Lalu Lintas',
-                      ),
-                    ),
+              ),
+              StatusThemeBar(
+                isOffline: state.isOffline,
+                isSyncing: state.isSyncing,
+                lastSync: state.lastSync,
+                onSync: () => cubit.syncStatus(notify: true),
+              ),
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: AppColors.softShadow(isDark),
+                ),
+                child: TabBar(
+                  controller: _tabController,
+                  dividerColor: Colors.transparent,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    gradient: AppColors.mainGradient,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: AppColors.textGrey,
+                  labelStyle: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  tabs: const [
+                    Tab(text: 'Pintu Gerbang'),
+                    Tab(text: 'Lalu Lintas'),
                   ],
                 ),
-              ],
-            ),
-          ),
-          StatusThemeBar(
-            isOffline: _error != null,
-            isSyncing: _isLoading,
-            statusText: _isLoading
-                ? 'Memuat status gerbang & lalin...'
-                : _error != null
-                    ? 'Gagal terhubung ke server'
-                    : '${_gates.length} gerbang · ${_trafficUpdates.length} update lalin',
-            onSync: _loadData,
-          ),
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: AppColors.softShadow(isDark),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              dividerColor: Colors.transparent,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                gradient: AppColors.mainGradient,
-                borderRadius: BorderRadius.circular(14),
               ),
-              labelColor: Colors.white,
-              unselectedLabelColor: AppColors.textGrey,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
-              tabs: const [
-                Tab(text: 'Pintu Gerbang'),
-                Tab(text: 'Lalu Lintas'),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _isLoading && _gates.isEmpty && _trafficUpdates.isEmpty
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  )
-                : _error != null &&
-                        _gates.isEmpty &&
-                        _trafficUpdates.isEmpty
-                    ? InfoView(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'Oops, gagal memuat status',
-                        subtitle: _error!,
-                        buttonText: 'Coba Lagi',
-                        onPressed: _loadData,
+              Expanded(
+                child: state.isLoading && gates.isEmpty && trafficUpdates.isEmpty
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
                       )
-                    : TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildGatesTab(isDark),
-                          _buildTrafficTab(isDark),
-                        ],
-                      ),
+                    : state.errorText != null &&
+                            gates.isEmpty &&
+                            trafficUpdates.isEmpty
+                        ? InfoView(
+                            icon: Icons.cloud_off_rounded,
+                            title: 'Oops, gagal memuat status',
+                            subtitle: state.errorText!,
+                            buttonText: 'Coba Lagi',
+                            onPressed: cubit.loadStatus,
+                          )
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildGatesTab(context, state, isDark, cubit),
+                              _buildTrafficTab(context, state, isDark, cubit),
+                            ],
+                          ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildGatesTab(bool isDark) {
-    if (_gates.isEmpty) {
+  Widget _buildGatesTab(
+    BuildContext context,
+    StatusState state,
+    bool isDark,
+    StatusCubit cubit,
+  ) {
+    if (state.gates.isEmpty) {
       return RefreshIndicator(
         color: AppColors.primary,
-        onRefresh: _loadData,
+        onRefresh: () => cubit.syncStatus(notify: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
@@ -264,7 +244,7 @@ class _StatusScreenState extends State<StatusScreen>
 
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: _loadData,
+      onRefresh: () => cubit.syncStatus(notify: true),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
@@ -274,14 +254,30 @@ class _StatusScreenState extends State<StatusScreen>
             title: 'Ringkasan Pintu Gerbang',
             icon: Icons.analytics_outlined,
             stats: [
-              _SummaryStat('Lancar', _gateSummary['lancar'] ?? 0, AppColors.success),
-              _SummaryStat('Padat', _gateSummary['padat'] ?? 0, AppColors.warning),
-              _SummaryStat('Macet', _gateSummary['macet'] ?? 0, AppColors.danger),
-              _SummaryStat('Tutup', _gateSummary['tutup'] ?? 0, AppColors.textGrey),
+              _SummaryStat(
+                'Lancar',
+                state.gateSummary['lancar'] ?? 0,
+                AppColors.success,
+              ),
+              _SummaryStat(
+                'Padat',
+                state.gateSummary['padat'] ?? 0,
+                AppColors.warning,
+              ),
+              _SummaryStat(
+                'Macet',
+                state.gateSummary['macet'] ?? 0,
+                AppColors.danger,
+              ),
+              _SummaryStat(
+                'Tutup',
+                state.gateSummary['tutup'] ?? 0,
+                AppColors.textGrey,
+              ),
             ],
           ),
           const SizedBox(height: 16),
-          ..._gates.map((gate) => _buildGateCard(context, gate, isDark)),
+          ...state.gates.map((gate) => _buildGateCard(context, gate, isDark)),
         ],
       ),
     );
@@ -362,11 +358,16 @@ class _StatusScreenState extends State<StatusScreen>
     );
   }
 
-  Widget _buildTrafficTab(bool isDark) {
-    if (_trafficUpdates.isEmpty) {
+  Widget _buildTrafficTab(
+    BuildContext context,
+    StatusState state,
+    bool isDark,
+    StatusCubit cubit,
+  ) {
+    if (state.trafficUpdates.isEmpty) {
       return RefreshIndicator(
         color: AppColors.primary,
-        onRefresh: _loadData,
+        onRefresh: () => cubit.syncStatus(notify: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
@@ -384,7 +385,7 @@ class _StatusScreenState extends State<StatusScreen>
 
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: _loadData,
+      onRefresh: () => cubit.syncStatus(notify: true),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
@@ -396,23 +397,23 @@ class _StatusScreenState extends State<StatusScreen>
             stats: [
               _SummaryStat(
                 'Lancar',
-                _trafficSummary['lancar'] ?? 0,
+                state.trafficSummary['lancar'] ?? 0,
                 AppColors.success,
               ),
               _SummaryStat(
                 'Padat',
-                _trafficSummary['padat'] ?? 0,
+                state.trafficSummary['padat'] ?? 0,
                 AppColors.warning,
               ),
               _SummaryStat(
                 'Macet',
-                _trafficSummary['macet'] ?? 0,
+                state.trafficSummary['macet'] ?? 0,
                 AppColors.danger,
               ),
             ],
           ),
           const SizedBox(height: 16),
-          ..._trafficUpdates.map(
+          ...state.trafficUpdates.map(
             (update) => _buildTrafficCard(context, update, isDark),
           ),
         ],

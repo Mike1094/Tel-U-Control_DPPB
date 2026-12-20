@@ -97,4 +97,37 @@ class TrafficUpdate {
     if (diff.inHours < 24) return '${diff.inHours} jam lalu';
     return '${diff.inDays} hari lalu';
   }
+
+  /// Mengubah objek TrafficUpdate menjadi Map untuk tabel traffic_updates SQLite
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'location': location,
+      'status': status,
+      'description': description,
+      'image': _rawImage,
+      'user_id': userId,
+      'created_at': createdAt?.toIso8601String(),
+      'updated_at': updatedAt?.toIso8601String(),
+      'synced_at': DateTime.now().toIso8601String(),
+    };
+  }
+
+  /// Mengubah baris tabel traffic_updates SQLite menjadi objek TrafficUpdate
+  factory TrafficUpdate.fromMap(Map<String, dynamic> map) {
+    return TrafficUpdate(
+      id: _parseInt(map['id']),
+      location: map['location']?.toString() ?? '',
+      status: map['status']?.toString() ?? 'lancar',
+      description: map['description']?.toString(),
+      image: map['image']?.toString(),
+      userId: _parseInt(map['user_id']),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.tryParse(map['updated_at'].toString())
+          : null,
+    );
+  }
 }

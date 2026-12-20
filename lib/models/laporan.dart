@@ -129,4 +129,43 @@ class Laporan {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  /// Mengubah objek Laporan menjadi Map untuk tabel reports SQLite
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'judul': judul,
+      'lokasi': lokasi,
+      'deskripsi': deskripsi,
+      'foto': _rawFoto,
+      'status': status,
+      'feedback': feedback,
+      'pelapor': pelapor,
+      'user_id': userId,
+      'created_at': createdAt?.toIso8601String(),
+      'updated_at': updatedAt?.toIso8601String(),
+      'synced_at': DateTime.now().toIso8601String(),
+    };
+  }
+
+  /// Mengubah baris tabel reports SQLite menjadi objek Laporan
+  factory Laporan.fromMap(Map<String, dynamic> map) {
+    return Laporan(
+      id: _parseInt(map['id']),
+      judul: map['judul']?.toString() ?? '',
+      lokasi: map['lokasi']?.toString() ?? '',
+      deskripsi: map['deskripsi']?.toString() ?? '',
+      foto: map['foto']?.toString(),
+      status: map['status']?.toString(),
+      feedback: map['feedback']?.toString(),
+      pelapor: map['pelapor']?.toString(),
+      userId: _parseInt(map['user_id']),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.tryParse(map['updated_at'].toString())
+          : null,
+    );
+  }
 }

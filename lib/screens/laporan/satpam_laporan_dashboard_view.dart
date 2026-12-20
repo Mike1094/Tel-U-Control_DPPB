@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/svm_filter_cubit.dart';
 import '../../models/laporan.dart';
 import '../../models/svm_ticket.dart';
 import '../../services/svm_mock_classifier.dart';
@@ -50,7 +52,7 @@ class _SatpamLaporanDashboardViewState
   static const Color _teluRed = AppColors.primary;
   static const Color _teluRedDark = AppColors.accent;
 
-  late SatpamTicketFilter _selectedFilter;
+  late final SvmFilterCubit _filterCubit;
 
   bool get _isAdmin => widget.roleMode == SvmDashboardRole.admin;
   SatpamTicketFilter get _defaultFilter =>
@@ -59,15 +61,21 @@ class _SatpamLaporanDashboardViewState
   @override
   void initState() {
     super.initState();
-    _selectedFilter = _defaultFilter;
+    _filterCubit = SvmFilterCubit(_defaultFilter);
   }
 
   @override
   void didUpdateWidget(covariant SatpamLaporanDashboardView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.roleMode != widget.roleMode) {
-      _selectedFilter = _defaultFilter;
+      _filterCubit.resetForRole(_defaultFilter);
     }
+  }
+
+  @override
+  void dispose() {
+    _filterCubit.close();
+    super.dispose();
   }
 
   String _fmtPct(double value) => value.toStringAsFixed(1).replaceAll('.', ',');
@@ -145,8 +153,11 @@ class _SatpamLaporanDashboardViewState
     }
   }
 
-  List<SvmTicket> _applyFilter(SvmDashboardDataset dataset) {
-    switch (_selectedFilter) {
+  List<SvmTicket> _applyFilter(
+    SvmDashboardDataset dataset,
+    SatpamTicketFilter selectedFilter,
+  ) {
+    switch (selectedFilter) {
       case SatpamTicketFilter.priority:
         return dataset.priorityTickets;
       case SatpamTicketFilter.critical:
@@ -176,87 +187,102 @@ class _SatpamLaporanDashboardViewState
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final dataset = SvmMockClassifier.buildHybridDataset(widget.liveReports);
-    final filteredTickets = _applyFilter(dataset);
 
-    return RefreshIndicator(
-      onRefresh: widget.onRefresh,
-      color: _teluRed,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            _buildRoleHeader(context, dataset, isDark),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 900),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 16, 16, _isAdmin ? 84 : 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (widget.apiError != null) ...[
-                        _buildApiFallbackBanner(context, isDark),
-                        const SizedBox(height: 14),
-                      ],
-                      if (widget.isLoading && widget.liveReports.isEmpty) ...[
-                        const LinearProgressIndicator(color: _teluRed),
-                        const SizedBox(height: 12),
-                      ],
-                      _buildReportStatsCard(context, dataset, isDark),
-                      const SizedBox(height: 18),
-                      _buildSectionTitle(
-                        'Analisis Machine Learning (Simulasi SVM & SLA)',
-                        subtitle:
-                            'Hybrid ${dataset.liveCount} laporan aktual + ${dataset.dummyCount} tiket simulasi uji',
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildEmergencySvmBanner(dataset),
-                      const SizedBox(height: 16),
-                      _buildSectionTitle(
-                        'Klasifikasi Tingkat Urgensi & SLA',
-                        subtitle: 'Ketuk kartu untuk memfilter antrean tiket',
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildUrgencyGrid(dataset, isDark),
-                      const SizedBox(height: 16),
-                      _buildCategoryDistributionCard(dataset, isDark),
-                      const SizedBox(height: 18),
-                      _buildSectionTitle(
-                        _isAdmin
-                            ? 'Antrean Prioritas SVM & Monitoring SLA'
-                            : 'Pantauan Klasifikasi SVM & SLA Lapangan',
-                        subtitle: _isAdmin
-                            ? 'Urutan tiket otomatis TF-IDF + LinearSVC beserta unit penugasan'
-                            : 'Prioritas hasil deteksi TF-IDF + LinearSVC beserta panduan Satpam',
-                        isDark: isDark,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildFilterChips(dataset, isDark),
-                      const SizedBox(height: 12),
-                      if (filteredTickets.isEmpty)
-                        _buildEmptyFilteredState(isDark)
-                      else
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: filteredTickets.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) => _buildTicketCard(
-                            context,
-                            filteredTickets[index],
-                            isDark,
-                          ),
+    return BlocProvider<SvmFilterCubit>.value(
+      value: _filterCubit,
+      child: BlocBuilder<SvmFilterCubit, SatpamTicketFilter>(
+        builder: (context, selectedFilter) {
+          final filteredTickets = _applyFilter(dataset, selectedFilter);
+
+          return RefreshIndicator(
+            onRefresh: widget.onRefresh,
+            color: _teluRed,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                children: [
+                  _buildRoleHeader(context, dataset, isDark),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 900),
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          _isAdmin ? 84 : 28,
                         ),
-                    ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.apiError != null) ...[
+                              _buildApiFallbackBanner(context, isDark),
+                              const SizedBox(height: 14),
+                            ],
+                            if (widget.isLoading &&
+                                widget.liveReports.isEmpty) ...[
+                              const LinearProgressIndicator(color: _teluRed),
+                              const SizedBox(height: 12),
+                            ],
+                            _buildReportStatsCard(context, dataset, isDark),
+                            const SizedBox(height: 18),
+                            _buildSectionTitle(
+                              'Analisis Machine Learning (Simulasi SVM & SLA)',
+                              subtitle:
+                                  'Hybrid ${dataset.liveCount} laporan aktual + ${dataset.dummyCount} tiket simulasi uji',
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: 10),
+                            _buildEmergencySvmBanner(dataset),
+                            const SizedBox(height: 16),
+                            _buildSectionTitle(
+                              'Klasifikasi Tingkat Urgensi & SLA',
+                              subtitle:
+                                  'Ketuk kartu untuk memfilter antrean tiket',
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: 10),
+                            _buildUrgencyGrid(dataset, isDark, selectedFilter),
+                            const SizedBox(height: 16),
+                            _buildCategoryDistributionCard(dataset, isDark),
+                            const SizedBox(height: 18),
+                            _buildSectionTitle(
+                              _isAdmin
+                                  ? 'Antrean Prioritas SVM & Monitoring SLA'
+                                  : 'Pantauan Klasifikasi SVM & SLA Lapangan',
+                              subtitle: _isAdmin
+                                  ? 'Urutan tiket otomatis TF-IDF + LinearSVC beserta unit penugasan'
+                                  : 'Prioritas hasil deteksi TF-IDF + LinearSVC beserta panduan Satpam',
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: 10),
+                            _buildFilterChips(dataset, isDark, selectedFilter),
+                            const SizedBox(height: 12),
+                            if (filteredTickets.isEmpty)
+                              _buildEmptyFilteredState(isDark)
+                            else
+                              ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: filteredTickets.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) => _buildTicketCard(
+                                  context,
+                                  filteredTickets[index],
+                                  isDark,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -743,7 +769,11 @@ class _SatpamLaporanDashboardViewState
     );
   }
 
-  Widget _buildUrgencyGrid(SvmDashboardDataset dataset, bool isDark) {
+  Widget _buildUrgencyGrid(
+    SvmDashboardDataset dataset,
+    bool isDark,
+    SatpamTicketFilter selectedFilter,
+  ) {
     final cards = [
       (
         urgency: SvmUrgency.critical,
@@ -781,6 +811,7 @@ class _SatpamLaporanDashboardViewState
                     count: dataset.urgencyCounts[cards[i].urgency] ?? 0,
                     subtitle: cards[i].subtitle,
                     targetFilter: cards[i].filter,
+                    selectedFilter: selectedFilter,
                     isDark: isDark,
                   ),
                 ),
@@ -799,6 +830,7 @@ class _SatpamLaporanDashboardViewState
                     count: dataset.urgencyCounts[cards[0].urgency] ?? 0,
                     subtitle: cards[0].subtitle,
                     targetFilter: cards[0].filter,
+                    selectedFilter: selectedFilter,
                     isDark: isDark,
                   ),
                 ),
@@ -809,6 +841,7 @@ class _SatpamLaporanDashboardViewState
                     count: dataset.urgencyCounts[cards[1].urgency] ?? 0,
                     subtitle: cards[1].subtitle,
                     targetFilter: cards[1].filter,
+                    selectedFilter: selectedFilter,
                     isDark: isDark,
                   ),
                 ),
@@ -823,6 +856,7 @@ class _SatpamLaporanDashboardViewState
                     count: dataset.urgencyCounts[cards[2].urgency] ?? 0,
                     subtitle: cards[2].subtitle,
                     targetFilter: cards[2].filter,
+                    selectedFilter: selectedFilter,
                     isDark: isDark,
                   ),
                 ),
@@ -833,6 +867,7 @@ class _SatpamLaporanDashboardViewState
                     count: dataset.urgencyCounts[cards[3].urgency] ?? 0,
                     subtitle: cards[3].subtitle,
                     targetFilter: cards[3].filter,
+                    selectedFilter: selectedFilter,
                     isDark: isDark,
                   ),
                 ),
@@ -849,10 +884,11 @@ class _SatpamLaporanDashboardViewState
     required int count,
     required String subtitle,
     required SatpamTicketFilter targetFilter,
+    required SatpamTicketFilter selectedFilter,
     required bool isDark,
   }) {
     final color = _urgencyColor(urgency);
-    final isSelected = _selectedFilter == targetFilter;
+    final isSelected = selectedFilter == targetFilter;
 
     return Card(
       elevation: isSelected ? 4 : 1.5,
@@ -870,11 +906,9 @@ class _SatpamLaporanDashboardViewState
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () {
-          setState(() {
-            _selectedFilter = _selectedFilter == targetFilter
-                ? _defaultFilter
-                : targetFilter;
-          });
+          _filterCubit.selectFilter(
+            selectedFilter == targetFilter ? _defaultFilter : targetFilter,
+          );
         },
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -1077,7 +1111,11 @@ class _SatpamLaporanDashboardViewState
     );
   }
 
-  Widget _buildFilterChips(SvmDashboardDataset dataset, bool isDark) {
+  Widget _buildFilterChips(
+    SvmDashboardDataset dataset,
+    bool isDark,
+    SatpamTicketFilter selectedFilter,
+  ) {
     final filters = [
       (
         filter: SatpamTicketFilter.priority,
@@ -1118,21 +1156,21 @@ class _SatpamLaporanDashboardViewState
             if (i > 0) const SizedBox(width: 8),
             ChoiceChip(
               label: Text(filters[i].label),
-              selected: _selectedFilter == filters[i].filter,
+              selected: selectedFilter == filters[i].filter,
               onSelected: (_) {
-                setState(() => _selectedFilter = filters[i].filter);
+                _filterCubit.selectFilter(filters[i].filter);
               },
               selectedColor: _teluRed,
               backgroundColor: Theme.of(context).cardColor,
               labelStyle: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: _selectedFilter == filters[i].filter
+                color: selectedFilter == filters[i].filter
                     ? Colors.white
                     : (isDark ? Colors.grey[300] : Colors.grey[800]),
               ),
               side: BorderSide(
-                color: _selectedFilter == filters[i].filter
+                color: selectedFilter == filters[i].filter
                     ? _teluRed
                     : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
               ),

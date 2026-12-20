@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../config/api_config.dart';
-import '../../config/app_theme.dart';
-import '../../services/auth_service.dart';
+import '../../cubits/auth_cubit.dart';
+import '../../cubits/auth_state.dart';
+import '../../cubits/laporan_cubit.dart';
+import '../../cubits/lost_found_cubit.dart';
+import '../../cubits/navigation_cubit.dart';
+import '../../cubits/settings_cubit.dart';
+import '../../cubits/settings_state.dart';
+import '../../cubits/status_cubit.dart';
 import '../../widgets/api_settings_dialog.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/auth_layout.dart';
@@ -19,7 +26,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -31,47 +37,30 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    final authCubit = context.read<AuthCubit>();
+    final navigationCubit = context.read<NavigationCubit>();
+    final laporanCubit = context.read<LaporanCubit>();
+    final lostFoundCubit = context.read<LostFoundCubit>();
+    final statusCubit = context.read<StatusCubit>();
 
-    try {
-      await AuthService.login(
-        _emailController.text.trim(),
-        _passwordController.text,
+    final success = await authCubit.login(
+      _emailController.text.trim(),
+      _passwordController.text,
+    );
+
+    if (success && mounted) {
+      navigationCubit.reset();
+      laporanCubit.loadReports();
+      lostFoundCubit.loadItems();
+      statusCubit.loadStatus();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
       );
-
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: AppColors.danger,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
     }
   }
 
   Future<void> _openApiSettings() async {
-    final result = await ApiSettingsDialog.show(context);
-    if (result == true && mounted) {
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('API URL diubah: ${ApiConfig.baseUrl}'),
-          backgroundColor: AppColors.success,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
+    await ApiSettingsDialog.show(context);
   }
 
   @override
@@ -117,11 +106,15 @@ class _LoginScreenState extends State<LoginScreen> {
               },
             ),
             const SizedBox(height: 28),
-            GradientButton(
-              text: 'Login',
-              icon: Icons.login_rounded,
-              isLoading: _isLoading,
-              onPressed: _login,
+            BlocBuilder<AuthCubit, AuthState>(
+              builder: (context, state) {
+                return GradientButton(
+                  text: 'Login',
+                  icon: Icons.login_rounded,
+                  isLoading: state.isLoading,
+                  onPressed: _login,
+                );
+              },
             ),
           ],
         ),
@@ -148,14 +141,21 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
-                  ApiConfig.baseUrl,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 12,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: BlocBuilder<SettingsCubit, SettingsState>(
+                  builder: (context, settingsState) {
+                    final url = settingsState.apiBaseUrl.isNotEmpty
+                        ? settingsState.apiBaseUrl
+                        : ApiConfig.baseUrl;
+                    return Text(
+                      url,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: 12,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  },
                 ),
               ),
             ],

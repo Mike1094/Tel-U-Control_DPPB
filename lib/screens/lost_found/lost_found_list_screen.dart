@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/lost_found_cubit.dart';
+import '../../cubits/lost_found_state.dart';
 import '../../models/lost_found.dart';
-import '../../services/lost_found_service.dart';
 import '../../widgets/curved_gradient_header.dart';
 import '../../widgets/info_view.dart';
 import '../../widgets/status_theme_bar.dart';
@@ -21,9 +23,6 @@ class LostFoundListScreen extends StatefulWidget {
 class _LostFoundListScreenState extends State<LostFoundListScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  List<LostFound> _items = [];
-  bool _isLoading = true;
-  String? _error;
 
   @override
   void initState() {
@@ -36,7 +35,18 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
       vsync: this,
       initialIndex: initialIndex,
     );
-    _loadData();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.read<LostFoundCubit>();
+      final st = cubit.state;
+      if (st.items.isEmpty &&
+          !st.isLoading &&
+          !st.isSyncing &&
+          st.lastSync == null) {
+        cubit.loadItems();
+      }
+    });
   }
 
   @override
@@ -45,31 +55,7 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
-    try {
-      final list = await LostFoundService.getAll();
-      if (mounted) {
-        setState(() {
-          _items = list;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _deleteItem(LostFound item) async {
+  Future<void> _deleteItem(BuildContext context, LostFound item) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
@@ -98,28 +84,8 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
       ),
     );
 
-    if (confirmed == true && item.id != null) {
-      try {
-        await LostFoundService.delete(item.id!);
-        _loadData();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Data berhasil dihapus'),
-              backgroundColor: AppColors.success,
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(e.toString().replaceFirst('Exception: ', '')),
-              backgroundColor: AppColors.danger,
-            ),
-          );
-        }
-      }
+    if (confirmed == true && item.id != null && context.mounted) {
+      await context.read<LostFoundCubit>().deleteItem(item.id!);
     }
   }
 
@@ -127,178 +93,194 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final lostCount = _items.where((e) => e.isLost).length;
-    final foundCount = _items.where((e) => e.isFound).length;
 
-    return Scaffold(
-      body: Column(
-        children: [
-          CurvedGradientHeader(
-            padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    return BlocBuilder<LostFoundCubit, LostFoundState>(
+      builder: (context, state) {
+        final cubit = context.read<LostFoundCubit>();
+        final items = state.items;
+        final lostCount = items.where((e) => e.isLost).length;
+        final foundCount = items.where((e) => e.isFound).length;
+
+        return Scaffold(
+          body: Column(
+            children: [
+              CurvedGradientHeader(
+                padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (Navigator.canPop(context)) ...[
-                      HeaderCircleButton(
-                        icon: Icons.arrow_back_rounded,
-                        onTap: () => Navigator.pop(context),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Lost & Found',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
+                    Row(
+                      children: [
+                        if (Navigator.canPop(context)) ...[
+                          HeaderCircleButton(
+                            icon: Icons.arrow_back_rounded,
+                            onTap: () => Navigator.pop(context),
                           ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Barang hilang & temuan di area kampus',
-                            style:
-                                TextStyle(color: Colors.white70, fontSize: 13),
-                          ),
+                          const SizedBox(width: 10),
                         ],
-                      ),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Lost & Found',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Barang hilang & temuan di area kampus',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        HeaderCircleButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Muat Ulang',
+                          onTap: () => cubit.syncItems(notify: true),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    HeaderCircleButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Muat Ulang',
-                      onTap: _loadData,
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: HeaderStatBox(
+                            icon: Icons.search_off_rounded,
+                            value: '$lostCount',
+                            label: 'Barang Hilang',
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: HeaderStatBox(
+                            icon: Icons.volunteer_activism_rounded,
+                            value: '$foundCount',
+                            label: 'Barang Temuan',
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: HeaderStatBox(
-                        icon: Icons.search_off_rounded,
-                        value: '$lostCount',
-                        label: 'Barang Hilang',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: HeaderStatBox(
-                        icon: Icons.volunteer_activism_rounded,
-                        value: '$foundCount',
-                        label: 'Barang Temuan',
-                      ),
-                    ),
+              ),
+              StatusThemeBar(
+                isOffline: state.isOffline,
+                isSyncing: state.isSyncing,
+                lastSync: state.lastSync,
+                onSync: () => cubit.syncItems(notify: true),
+              ),
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: AppColors.softShadow(isDark),
+                ),
+                child: TabBar(
+                  controller: _tabController,
+                  dividerColor: Colors.transparent,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    gradient: AppColors.mainGradient,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: AppColors.textGrey,
+                  labelStyle: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  tabs: const [
+                    Tab(text: 'Semua'),
+                    Tab(text: 'Hilang'),
+                    Tab(text: 'Ditemukan'),
                   ],
                 ),
-              ],
-            ),
-          ),
-          StatusThemeBar(
-            isOffline: _error != null,
-            isSyncing: _isLoading,
-            statusText: _isLoading
-                ? 'Memuat data Lost & Found...'
-                : _error != null
-                    ? 'Gagal terhubung ke server'
-                    : '${_items.length} data barang termuat',
-            onSync: _loadData,
-          ),
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: AppColors.softShadow(isDark),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              dividerColor: Colors.transparent,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicator: BoxDecoration(
-                gradient: AppColors.mainGradient,
-                borderRadius: BorderRadius.circular(14),
               ),
-              labelColor: Colors.white,
-              unselectedLabelColor: AppColors.textGrey,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
-              tabs: const [
-                Tab(text: 'Semua'),
-                Tab(text: 'Hilang'),
-                Tab(text: 'Ditemukan'),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _isLoading && _items.isEmpty
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  )
-                : _error != null && _items.isEmpty
-                    ? InfoView(
-                        icon: Icons.cloud_off_rounded,
-                        title: 'Oops, gagal terhubung',
-                        subtitle: _error!,
-                        buttonText: 'Coba Lagi',
-                        onPressed: _loadData,
+              Expanded(
+                child: state.isLoading && items.isEmpty
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
                       )
-                    : TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildList(_items, 'Belum ada data Lost & Found', isDark),
-                          _buildList(
-                            _items.where((e) => e.isLost).toList(),
-                            'Belum ada barang hilang',
-                            isDark,
+                    : state.errorText != null && items.isEmpty
+                        ? InfoView(
+                            icon: Icons.cloud_off_rounded,
+                            title: 'Oops, gagal terhubung',
+                            subtitle: state.errorText!,
+                            buttonText: 'Coba Lagi',
+                            onPressed: cubit.loadItems,
+                          )
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildList(
+                                context,
+                                items,
+                                'Belum ada data Lost & Found',
+                                isDark,
+                                cubit,
+                              ),
+                              _buildList(
+                                context,
+                                items.where((e) => e.isLost).toList(),
+                                'Belum ada barang hilang',
+                                isDark,
+                                cubit,
+                              ),
+                              _buildList(
+                                context,
+                                items.where((e) => e.isFound).toList(),
+                                'Belum ada barang temuan',
+                                isDark,
+                                cubit,
+                              ),
+                            ],
                           ),
-                          _buildList(
-                            _items.where((e) => e.isFound).toList(),
-                            'Belum ada barang temuan',
-                            isDark,
-                          ),
-                        ],
-                      ),
+              ),
+            ],
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Tambah Data'),
-        onPressed: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const LostFoundFormScreen()),
-          );
-          if (result == true) {
-            _loadData();
-          }
-        },
-      ),
+          floatingActionButton: FloatingActionButton.extended(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Tambah Data'),
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const LostFoundFormScreen(),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
   Widget _buildList(
+    BuildContext context,
     List<LostFound> items,
     String emptyTitle,
     bool isDark,
+    LostFoundCubit cubit,
   ) {
     if (items.isEmpty) {
       return RefreshIndicator(
         color: AppColors.primary,
-        onRefresh: _loadData,
+        onRefresh: () => cubit.syncItems(notify: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
@@ -318,7 +300,7 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
 
     return RefreshIndicator(
       color: AppColors.primary,
-      onRefresh: _loadData,
+      onRefresh: () => cubit.syncItems(notify: true),
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
         itemCount: items.length,
@@ -337,17 +319,12 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
               color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () async {
-                  final result = await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LostFoundDetailScreen(item: item),
-                    ),
-                  );
-                  if (result == true) {
-                    _loadData();
-                  }
-                },
+                onTap: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => LostFoundDetailScreen(item: item),
+                  ),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
@@ -421,18 +398,15 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                                   ),
                                   onSelected: (value) async {
                                     if (value == 'edit') {
-                                      final result = await Navigator.push(
+                                      await Navigator.push<void>(
                                         context,
-                                        MaterialPageRoute(
+                                        MaterialPageRoute<void>(
                                           builder: (_) =>
                                               LostFoundFormScreen(item: item),
                                         ),
                                       );
-                                      if (result == true) {
-                                        _loadData();
-                                      }
                                     } else if (value == 'delete') {
-                                      _deleteItem(item);
+                                      _deleteItem(context, item);
                                     }
                                   },
                                   itemBuilder: (_) => const [

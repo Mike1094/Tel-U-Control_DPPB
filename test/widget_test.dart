@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telu_control/main.dart';
-import 'package:telu_control/services/theme_provider.dart';
+import 'package:telu_control/services/local_db.dart';
 
 void main() {
   testWidgets('MyApp merender SplashScreen lalu mengarahkan ke LoginScreen', (
@@ -16,9 +15,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => ThemeProvider(),
-        child: const MyApp(),
+      MyApp(
+        db: LocalDb.inMemory(),
+        enableConnectivityMonitoring: false,
       ),
     );
 

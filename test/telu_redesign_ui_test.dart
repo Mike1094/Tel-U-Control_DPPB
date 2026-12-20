@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:telu_control/config/api_config.dart';
 import 'package:telu_control/config/app_theme.dart';
+import 'package:telu_control/cubits/auth_cubit.dart';
+import 'package:telu_control/cubits/connectivity_cubit.dart';
+import 'package:telu_control/cubits/laporan_cubit.dart';
+import 'package:telu_control/cubits/lost_found_cubit.dart';
+import 'package:telu_control/cubits/navigation_cubit.dart';
+import 'package:telu_control/cubits/settings_cubit.dart';
+import 'package:telu_control/cubits/status_cubit.dart';
+import 'package:telu_control/cubits/theme_cubit.dart';
 import 'package:telu_control/models/laporan.dart';
 import 'package:telu_control/models/lost_found.dart';
 import 'package:telu_control/screens/auth/login_screen.dart';
@@ -12,7 +20,7 @@ import 'package:telu_control/screens/laporan/laporan_form_screen.dart';
 import 'package:telu_control/screens/lost_found/lost_found_detail_screen.dart';
 import 'package:telu_control/screens/lost_found/lost_found_form_screen.dart';
 import 'package:telu_control/screens/settings/settings_screen.dart';
-import 'package:telu_control/services/theme_provider.dart';
+import 'package:telu_control/services/local_db.dart';
 import 'package:telu_control/widgets/api_settings_dialog.dart';
 import 'package:telu_control/widgets/image_picker_field.dart';
 import 'package:telu_control/widgets/image_zoom_viewer.dart';
@@ -28,18 +36,33 @@ Future<void> _pumpRedesignedScreen(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  final themeProvider = ThemeProvider();
-  await themeProvider.setDarkMode(isDark);
+  final db = LocalDb.inMemory();
+  await db.saveSetting('theme_mode', isDark ? 'dark' : 'light');
 
   await tester.pumpWidget(
-    ChangeNotifierProvider<ThemeProvider>.value(
-      value: themeProvider,
-      child: MaterialApp(
-        key: ValueKey('${child.runtimeType}-${identityHashCode(child)}-$isDark'),
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-        home: child,
+    MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) => ThemeCubit(db, isDark ? ThemeMode.dark : ThemeMode.light),
+        ),
+        BlocProvider(create: (_) => ConnectivityCubit()),
+        BlocProvider(create: (_) => SettingsCubit(db)..loadSettings()),
+        BlocProvider(create: (_) => NavigationCubit()),
+        BlocProvider(create: (_) => AuthCubit(db)),
+        BlocProvider(create: (_) => LaporanCubit(db)),
+        BlocProvider(create: (_) => LostFoundCubit(db)),
+        BlocProvider(create: (_) => StatusCubit(db)),
+      ],
+      child: BlocBuilder<ThemeCubit, ThemeMode>(
+        builder: (context, themeMode) {
+          return MaterialApp(
+            key: ValueKey('${child.runtimeType}-${identityHashCode(child)}-$isDark'),
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: themeMode,
+            home: child,
+          );
+        },
       ),
     ),
   );

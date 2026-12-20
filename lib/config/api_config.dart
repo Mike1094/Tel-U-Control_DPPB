@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/local_db.dart';
 
 /// API Configuration for Tel-U Control Flutter App
 /// Supports dynamic base URL that can be changed at runtime
@@ -20,34 +21,45 @@ class ApiConfig {
   /// Initialize the API config - call this at app startup
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    _cachedBaseUrl = prefs.getString(_baseUrlKey) ?? defaultLocalUrl;
+    final url =
+        prefs.getString(_baseUrlKey) ??
+        await LocalDb.instance.getSetting(_baseUrlKey) ??
+        defaultLocalUrl;
+    _cachedBaseUrl = url;
   }
-  
-  /// Get the stored base URL from preferences
+
+  /// Get the stored base URL from preferences / SQLite settings
   static Future<String> getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
-    final url = prefs.getString(_baseUrlKey) ?? defaultLocalUrl;
+    final url =
+        prefs.getString(_baseUrlKey) ??
+        await LocalDb.instance.getSetting(_baseUrlKey) ??
+        defaultLocalUrl;
     _cachedBaseUrl = url;
     return url;
   }
-  
+
   /// Set a new base URL
   static Future<void> setBaseUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_baseUrlKey, url);
+    await LocalDb.instance.saveSetting(_baseUrlKey, url);
     _cachedBaseUrl = url;
   }
-  
+
   /// Check if a custom URL has been set
   static Future<bool> hasCustomUrl() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.containsKey(_baseUrlKey);
+    if (prefs.containsKey(_baseUrlKey)) return true;
+    final sqliteUrl = await LocalDb.instance.getSetting(_baseUrlKey);
+    return sqliteUrl != null && sqliteUrl.isNotEmpty;
   }
-  
+
   /// Reset to default URL
   static Future<void> resetToDefault() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_baseUrlKey);
+    await LocalDb.instance.deleteSetting(_baseUrlKey);
     _cachedBaseUrl = defaultLocalUrl;
   }
   
