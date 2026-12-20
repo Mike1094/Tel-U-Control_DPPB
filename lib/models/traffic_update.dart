@@ -7,6 +7,7 @@ class TrafficUpdate {
   final String status; // 'lancar', 'padat', 'macet'
   final String? description;
   final String? _rawImage; // Raw path from API
+  final String? localImage; // Cached local file path for offline mode
   final int? userId;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -17,6 +18,7 @@ class TrafficUpdate {
     required this.status,
     this.description,
     String? image,
+    this.localImage,
     this.userId,
     this.createdAt,
     this.updatedAt,
@@ -37,6 +39,36 @@ class TrafficUpdate {
   
   /// Get raw image path (for internal use)
   String? get rawImage => _rawImage;
+
+  /// True jika info lalu lintas memiliki URL gambar atau file cache lokal.
+  bool get hasImage =>
+      (image != null && image!.isNotEmpty) ||
+      (localImage != null && localImage!.isNotEmpty);
+
+  TrafficUpdate copyWith({
+    int? id,
+    String? location,
+    String? status,
+    String? description,
+    String? image,
+    String? localImage,
+    bool clearLocalImage = false,
+    int? userId,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return TrafficUpdate(
+      id: id ?? this.id,
+      location: location ?? this.location,
+      status: status ?? this.status,
+      description: description ?? this.description,
+      image: image ?? _rawImage,
+      localImage: clearLocalImage ? null : (localImage ?? this.localImage),
+      userId: userId ?? this.userId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
 
   /// Safe int parsing
   static int? _parseInt(dynamic value) {
@@ -96,5 +128,40 @@ class TrafficUpdate {
     if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
     if (diff.inHours < 24) return '${diff.inHours} jam lalu';
     return '${diff.inDays} hari lalu';
+  }
+
+  /// Mengubah objek TrafficUpdate menjadi Map untuk tabel traffic_updates SQLite
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'location': location,
+      'status': status,
+      'description': description,
+      'image': _rawImage,
+      'local_image': localImage,
+      'user_id': userId,
+      'created_at': createdAt?.toIso8601String(),
+      'updated_at': updatedAt?.toIso8601String(),
+      'synced_at': DateTime.now().toIso8601String(),
+    };
+  }
+
+  /// Mengubah baris tabel traffic_updates SQLite menjadi objek TrafficUpdate
+  factory TrafficUpdate.fromMap(Map<String, dynamic> map) {
+    return TrafficUpdate(
+      id: _parseInt(map['id']),
+      location: map['location']?.toString() ?? '',
+      status: map['status']?.toString() ?? 'lancar',
+      description: map['description']?.toString(),
+      image: map['image']?.toString(),
+      localImage: map['local_image']?.toString(),
+      userId: _parseInt(map['user_id']),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.tryParse(map['updated_at'].toString())
+          : null,
+    );
   }
 }

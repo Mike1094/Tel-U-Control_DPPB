@@ -1,34 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../config/app_theme.dart';
+import '../../cubits/status_cubit.dart';
+import '../../cubits/status_state.dart';
 import '../../models/gate.dart';
 import '../../models/traffic_update.dart';
-import '../../services/gate_service.dart';
-import '../../services/traffic_service.dart';
+import '../../widgets/curved_gradient_header.dart';
+import '../../widgets/image_zoom_viewer.dart';
+import '../../widgets/info_view.dart';
+import '../../widgets/status_theme_bar.dart';
 
 class StatusScreen extends StatefulWidget {
-  const StatusScreen({super.key});
+  final int initialTab; // 0 = Gates, 1 = Traffic
+
+  const StatusScreen({super.key, this.initialTab = 0});
 
   @override
   State<StatusScreen> createState() => _StatusScreenState();
 }
 
-class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderStateMixin {
+class _StatusScreenState extends State<StatusScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  
-  List<Gate> _gates = [];
-  List<TrafficUpdate> _trafficUpdates = [];
-  Map<String, dynamic> _gateSummary = {};
-  Map<String, dynamic> _trafficSummary = {};
-  
-  bool _isLoadingGates = true;
-  bool _isLoadingTraffic = true;
-  String? _gatesError;
-  String? _trafficError;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _loadData();
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 1),
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.read<StatusCubit>();
+      final st = cubit.state;
+      if (st.gates.isEmpty &&
+          st.trafficUpdates.isEmpty &&
+          !st.isLoading &&
+          !st.isSyncing &&
+          st.lastSync == null) {
+        cubit.loadStatus();
+      }
+    });
   }
 
   @override
@@ -37,316 +52,190 @@ class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    _loadGates();
-    _loadTraffic();
-  }
-
-  Future<void> _loadGates() async {
-    setState(() {
-      _isLoadingGates = true;
-      _gatesError = null;
-    });
-
-    try {
-      final result = await GateService.getSummary();
-      setState(() {
-        _gates = result['gates'] as List<Gate>;
-        _gateSummary = result['summary'] as Map<String, dynamic>;
-        _isLoadingGates = false;
-      });
-    } catch (e) {
-      setState(() {
-        _gatesError = e.toString().replaceFirst('Exception: ', '');
-        _isLoadingGates = false;
-      });
-    }
-  }
-
-  Future<void> _loadTraffic() async {
-    setState(() {
-      _isLoadingTraffic = true;
-      _trafficError = null;
-    });
-
-    try {
-      final result = await TrafficService.getLatestSummary();
-      setState(() {
-        _trafficUpdates = result['latest'] as List<TrafficUpdate>;
-        _trafficSummary = result['summary'] as Map<String, dynamic>;
-        _isLoadingTraffic = false;
-      });
-    } catch (e) {
-      setState(() {
-        _trafficError = e.toString().replaceFirst('Exception: ', '');
-        _isLoadingTraffic = false;
-      });
-    }
-  }
-
-  Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
+  Color _trafficColor(String? status) {
+    switch (status?.toLowerCase()) {
       case 'lancar':
-      case 'open':
-        return Colors.green;
+        return AppColors.success;
       case 'padat':
-        return Colors.orange;
+        return AppColors.warning;
       case 'macet':
-        return Colors.red;
-      case 'tutup':
       case 'closed':
-        return Colors.grey;
-      default:
-        return Colors.blue;
-    }
-  }
-
-  IconData _getStatusIcon(String status) {
-    switch (status.toLowerCase()) {
-      case 'lancar':
-        return Icons.check_circle;
-      case 'padat':
-        return Icons.warning;
-      case 'macet':
-        return Icons.error;
       case 'tutup':
-      case 'closed':
-        return Icons.block;
+        return AppColors.danger;
       default:
-        return Icons.info;
+        return AppColors.textGrey;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Status Kampus'),
-        backgroundColor: const Color(0xFFE4002B),
-        foregroundColor: Colors.white,
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          tabs: const [
-            Tab(icon: Icon(Icons.door_front_door), text: 'Gate'),
-            Tab(icon: Icon(Icons.traffic), text: 'Kemacetan'),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildGatesTab(),
-          _buildTrafficTab(),
-        ],
-      ),
-    );
-  }
+    final topPadding = MediaQuery.of(context).padding.top;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-  Widget _buildGatesTab() {
-    if (_isLoadingGates) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    return BlocBuilder<StatusCubit, StatusState>(
+      builder: (context, state) {
+        final cubit = context.read<StatusCubit>();
+        final gates = state.gates;
+        final trafficUpdates = state.trafficUpdates;
+        final openGatesCount = gates.where((g) => g.isOpen).length;
 
-    if (_gatesError != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
-            const SizedBox(height: 16),
-            Text(_gatesError!, style: TextStyle(color: Colors.grey[600])),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _loadGates,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Coba Lagi'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _loadGates,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Summary Cards
-          _buildGateSummaryCards(),
-          const SizedBox(height: 24),
-          // Gate List
-          const Text(
-            'Daftar Pintu Gerbang',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_gates.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text('Tidak ada data gate'),
-              ),
-            )
-          else
-            ..._gates.map((gate) => _buildGateCard(gate)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGateSummaryCards() {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildSummaryCard(
-            'Lancar',
-            _gateSummary['lancar']?.toString() ?? '0',
-            Colors.green,
-            Icons.check_circle,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildSummaryCard(
-            'Padat',
-            _gateSummary['padat']?.toString() ?? '0',
-            Colors.orange,
-            Icons.warning,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildSummaryCard(
-            'Macet',
-            _gateSummary['macet']?.toString() ?? '0',
-            Colors.red,
-            Icons.error,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildSummaryCard(
-            'Tutup',
-            _gateSummary['tutup']?.toString() ?? '0',
-            Colors.grey,
-            Icons.block,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSummaryCard(String label, String count, Color color, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(height: 4),
-          Text(
-            count,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGateCard(Gate gate) {
-    final statusColor = _getStatusColor(gate.displayStatus);
-    final statusIcon = _getStatusIcon(gate.displayStatus.toLowerCase());
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(16),
-        leading: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: statusColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(Icons.door_front_door, color: statusColor, size: 28),
-        ),
-        title: Text(
-          gate.namaGerbang,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
-        subtitle: Text(
-          gate.isOpen ? 'Buka' : 'Tutup',
-          style: TextStyle(color: Colors.grey[600]),
-        ),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: statusColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        return Scaffold(
+          body: Column(
             children: [
-              Icon(statusIcon, color: statusColor, size: 16),
-              const SizedBox(width: 4),
-              Text(
-                gate.displayStatus,
-                style: TextStyle(
-                  color: statusColor,
-                  fontWeight: FontWeight.bold,
+              CurvedGradientHeader(
+                padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (Navigator.canPop(context)) ...[
+                          HeaderCircleButton(
+                            icon: Icons.arrow_back_rounded,
+                            onTap: () => Navigator.pop(context),
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Status Kampus',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Kondisi pintu gerbang & lalu lintas real-time',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        HeaderCircleButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Muat Ulang',
+                          onTap: () => cubit.syncStatus(notify: true),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: HeaderStatBox(
+                            icon: Icons.door_sliding_rounded,
+                            value: '$openGatesCount/${gates.length}',
+                            label: 'Gerbang Buka',
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: HeaderStatBox(
+                            icon: Icons.traffic_rounded,
+                            value: '${trafficUpdates.length}',
+                            label: 'Info Lalu Lintas',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
+              ),
+              StatusThemeBar(
+                isOffline: state.isOffline,
+                isSyncing: state.isSyncing,
+                lastSync: state.lastSync,
+                onSync: () => cubit.syncStatus(notify: true),
+              ),
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: AppColors.softShadow(isDark),
+                ),
+                child: TabBar(
+                  controller: _tabController,
+                  dividerColor: Colors.transparent,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    gradient: AppColors.mainGradient,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: AppColors.textGrey,
+                  labelStyle: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  tabs: const [
+                    Tab(text: 'Pintu Gerbang'),
+                    Tab(text: 'Lalu Lintas'),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: state.isLoading && gates.isEmpty && trafficUpdates.isEmpty
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : state.errorText != null &&
+                            gates.isEmpty &&
+                            trafficUpdates.isEmpty
+                        ? InfoView(
+                            icon: Icons.cloud_off_rounded,
+                            title: 'Oops, gagal memuat status',
+                            subtitle: state.errorText!,
+                            buttonText: 'Coba Lagi',
+                            onPressed: cubit.loadStatus,
+                          )
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildGatesTab(context, state, isDark, cubit),
+                              _buildTrafficTab(context, state, isDark, cubit),
+                            ],
+                          ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildTrafficTab() {
-    if (_isLoadingTraffic) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_trafficError != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
-            const SizedBox(height: 16),
-            Text(_trafficError!, style: TextStyle(color: Colors.grey[600])),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _loadTraffic,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Coba Lagi'),
+  Widget _buildGatesTab(
+    BuildContext context,
+    StatusState state,
+    bool isDark,
+    StatusCubit cubit,
+  ) {
+    if (state.gates.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => cubit.syncStatus(notify: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 40),
+            InfoView(
+              icon: Icons.door_front_door_outlined,
+              title: 'Belum ada data gerbang',
+              subtitle: 'Tarik ke bawah untuk memperbarui informasi gerbang.',
             ),
           ],
         ),
@@ -354,146 +243,401 @@ class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderSt
     }
 
     return RefreshIndicator(
-      onRefresh: _loadTraffic,
+      color: AppColors.primary,
+      onRefresh: () => cubit.syncStatus(notify: true),
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          // Traffic Summary
-          _buildTrafficSummaryCards(),
-          const SizedBox(height: 24),
-          // Traffic Updates
-          const Text(
-            'Update Terbaru (24 Jam)',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_trafficUpdates.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text('Tidak ada update kemacetan'),
+          _buildSummaryCard(
+            context,
+            isDark: isDark,
+            title: 'Ringkasan Pintu Gerbang',
+            icon: Icons.analytics_outlined,
+            stats: [
+              _SummaryStat(
+                'Lancar',
+                state.gateSummary['lancar'] ?? 0,
+                AppColors.success,
               ),
-            )
-          else
-            ..._trafficUpdates.map((update) => _buildTrafficCard(update)),
+              _SummaryStat(
+                'Padat',
+                state.gateSummary['padat'] ?? 0,
+                AppColors.warning,
+              ),
+              _SummaryStat(
+                'Macet',
+                state.gateSummary['macet'] ?? 0,
+                AppColors.danger,
+              ),
+              _SummaryStat(
+                'Tutup',
+                state.gateSummary['tutup'] ?? 0,
+                AppColors.textGrey,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ...state.gates.map((gate) => _buildGateCard(context, gate, isDark)),
         ],
       ),
     );
   }
 
-  Widget _buildTrafficSummaryCards() {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildSummaryCard(
-            'Lancar',
-            _trafficSummary['lancar']?.toString() ?? '0',
-            Colors.green,
-            Icons.check_circle,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildSummaryCard(
-            'Padat',
-            _trafficSummary['padat']?.toString() ?? '0',
-            Colors.orange,
-            Icons.warning,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildSummaryCard(
-            'Macet',
-            _trafficSummary['macet']?.toString() ?? '0',
-            Colors.red,
-            Icons.error,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildGateCard(BuildContext context, Gate gate, bool isDark) {
+    final badgeColor = gate.isOpen
+        ? _trafficColor(gate.trafficStatus)
+        : AppColors.textGrey;
 
-  Widget _buildTrafficCard(TrafficUpdate update) {
-    final statusColor = _getStatusColor(update.status);
-    final statusIcon = _getStatusIcon(update.status);
-
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              gate.isOpen
+                  ? Icons.meeting_room_rounded
+                  : Icons.no_meeting_room_rounded,
+              color: badgeColor,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(Icons.location_on, color: statusColor),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        update.location,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      Text(
-                        update.timeAgo,
-                        style: TextStyle(
-                          color: Colors.grey[600],
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                Text(
+                  gate.namaGerbang,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(statusIcon, color: statusColor, size: 16),
-                      const SizedBox(width: 4),
-                      Text(
-                        update.displayStatus,
-                        style: TextStyle(
-                          color: statusColor,
-                          fontWeight: FontWeight.bold,
-                        ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    _StatusBadge(
+                      text: gate.isOpen ? 'Buka' : 'Tutup',
+                      color:
+                          gate.isOpen ? AppColors.success : AppColors.textGrey,
+                    ),
+                    if (gate.isOpen)
+                      _StatusBadge(
+                        text: gate.displayStatus,
+                        color: badgeColor,
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ),
-            if (update.description != null && update.description!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                update.description!,
-                style: TextStyle(color: Colors.grey[700]),
+          ),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: badgeColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTrafficTab(
+    BuildContext context,
+    StatusState state,
+    bool isDark,
+    StatusCubit cubit,
+  ) {
+    if (state.trafficUpdates.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => cubit.syncStatus(notify: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 40),
+            InfoView(
+              icon: Icons.traffic_outlined,
+              title: 'Belum ada info lalu lintas',
+              subtitle:
+                  'Tarik ke bawah untuk memperbarui kondisi lalu lintas kampus.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () => cubit.syncStatus(notify: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          _buildSummaryCard(
+            context,
+            isDark: isDark,
+            title: 'Ringkasan 24 Jam Terakhir',
+            icon: Icons.speed_rounded,
+            stats: [
+              _SummaryStat(
+                'Lancar',
+                state.trafficSummary['lancar'] ?? 0,
+                AppColors.success,
+              ),
+              _SummaryStat(
+                'Padat',
+                state.trafficSummary['padat'] ?? 0,
+                AppColors.warning,
+              ),
+              _SummaryStat(
+                'Macet',
+                state.trafficSummary['macet'] ?? 0,
+                AppColors.danger,
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          ...state.trafficUpdates.map(
+            (update) => _buildTrafficCard(context, update, isDark),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTrafficCard(
+    BuildContext context,
+    TrafficUpdate update,
+    bool isDark,
+  ) {
+    final color = _trafficColor(update.status);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.directions_car_rounded,
+                  color: color,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            update.location,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _StatusBadge(
+                          text: update.displayStatus,
+                          color: color,
+                        ),
+                      ],
+                    ),
+                    if (update.description != null &&
+                        update.description!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        update.description!,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          height: 1.4,
+                          color: AppColors.textGrey,
+                        ),
+                      ),
+                    ],
+                    if (update.timeAgo.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: AppColors.textGrey,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            update.timeAgo,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textGrey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (update.hasImage) ...[
+            const SizedBox(height: 12),
+            ZoomableImagePreview(
+              imageUrl: update.image,
+              localImagePath: update.localImage,
+              title: update.location,
+              heroTag: 'traffic-foto-${update.id ?? update.hashCode}',
+              height: 160,
+              borderRadius: 14,
+            ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryCard(
+    BuildContext context, {
+    required bool isDark,
+    required String title,
+    required IconData icon,
+    required List<_SummaryStat> stats,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: stats.map((stat) {
+              return Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(
+                    right: stat == stats.last ? 0 : 8,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: stat.color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        '${stat.count}',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: stat.color,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        stat.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textGrey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryStat {
+  final String label;
+  final dynamic count;
+  final Color color;
+
+  const _SummaryStat(this.label, this.count, this.color);
+}
+
+class _StatusBadge extends StatelessWidget {
+  final String text;
+  final Color color;
+
+  const _StatusBadge({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 11.5,
+          fontWeight: FontWeight.bold,
         ),
       ),
     );

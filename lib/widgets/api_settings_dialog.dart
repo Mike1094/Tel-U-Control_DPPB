@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../config/api_config.dart';
+import '../config/app_theme.dart';
+import '../cubits/settings_cubit.dart';
 
 /// Dialog widget untuk mengubah pengaturan API URL
 class ApiSettingsDialog extends StatefulWidget {
@@ -22,12 +25,12 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
   final _urlController = TextEditingController();
   bool _isLoading = false;
   String? _selectedPreset;
-  
+
   final List<Map<String, String>> _presets = [
     {
       'name': 'Production Server',
       'url': ApiConfig.defaultProductionUrl,
-      'description': 'Server Dosen (Online)',
+      'description': 'Domain telucontrol.sikc.my.id',
     },
     {
       'name': 'Local Development',
@@ -45,10 +48,9 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
   Future<void> _loadCurrentUrl() async {
     final currentUrl = await ApiConfig.getBaseUrl();
     _urlController.text = currentUrl;
-    
-    // Check if current URL matches a preset
+
     for (final preset in _presets) {
-      if (preset['url'] == currentUrl) {
+      if (preset['url'] == currentUrl && mounted) {
         setState(() => _selectedPreset = preset['name']);
         break;
       }
@@ -63,23 +65,22 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
 
   Future<void> _saveAndContinue() async {
     final url = _urlController.text.trim();
-    
+
     if (url.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('URL tidak boleh kosong'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.danger,
         ),
       );
       return;
     }
 
-    // Basic URL validation
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('URL harus dimulai dengan http:// atau https://'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.danger,
         ),
       );
       return;
@@ -88,7 +89,20 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
     setState(() => _isLoading = true);
 
     try {
-      await ApiConfig.setBaseUrl(url);
+      SettingsCubit? settingsCubit;
+      try {
+        settingsCubit = context.read<SettingsCubit>();
+      } catch (_) {
+        settingsCubit = null;
+      }
+
+      if (settingsCubit != null) {
+        final ok = await settingsCubit.setApiBaseUrl(url);
+        if (!ok) return;
+      } else {
+        await ApiConfig.setBaseUrl(url);
+      }
+
       if (mounted) {
         Navigator.of(context).pop(true);
       }
@@ -97,7 +111,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -111,27 +125,29 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     return AlertDialog(
+      backgroundColor: Theme.of(context).cardColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       title: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFFE4002B).withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
-              Icons.settings_ethernet,
-              color: Color(0xFFE4002B),
-              size: 24,
+              Icons.settings_ethernet_rounded,
+              color: AppColors.primary,
+              size: 22,
             ),
           ),
           const SizedBox(width: 12),
           const Expanded(
             child: Text(
               'Pengaturan API',
-              style: TextStyle(fontSize: 18),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -141,22 +157,17 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'Pilih server atau masukkan URL API secara manual:',
-              style: TextStyle(
-                color: isDark ? Colors.grey[400] : Colors.grey[600],
-                fontSize: 13,
-              ),
+              style: TextStyle(color: AppColors.textGrey, fontSize: 13),
             ),
             const SizedBox(height: 16),
-            
-            // Preset buttons
             ...List.generate(_presets.length, (index) {
               final preset = _presets[index];
               final isSelected = _selectedPreset == preset['name'];
-              
+
               return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: InkWell(
                   onTap: () {
                     setState(() {
@@ -164,30 +175,32 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                       _urlController.text = preset['url']!;
                     });
                   },
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       border: Border.all(
-                        color: isSelected 
-                            ? const Color(0xFFE4002B) 
-                            : (isDark ? Colors.grey[700]! : Colors.grey[300]!),
+                        color: isSelected
+                            ? AppColors.primary
+                            : (isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : Colors.grey.shade300),
                         width: isSelected ? 2 : 1,
                       ),
-                      borderRadius: BorderRadius.circular(12),
-                      color: isSelected 
-                          ? const Color(0xFFE4002B).withValues(alpha: 0.05)
+                      borderRadius: BorderRadius.circular(16),
+                      color: isSelected
+                          ? AppColors.primary.withValues(alpha: 0.08)
                           : null,
                     ),
                     child: Row(
                       children: [
                         Icon(
-                          isSelected 
-                              ? Icons.radio_button_checked 
-                              : Icons.radio_button_off,
-                          color: isSelected 
-                              ? const Color(0xFFE4002B) 
-                              : Colors.grey,
+                          isSelected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.textGrey,
                           size: 20,
                         ),
                         const SizedBox(width: 12),
@@ -199,16 +212,14 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                                 preset['name']!,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  color: isSelected 
-                                      ? const Color(0xFFE4002B) 
-                                      : null,
+                                  color: isSelected ? AppColors.primary : null,
                                 ),
                               ),
                               Text(
                                 preset['description']!,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 12,
-                                  color: isDark ? Colors.grey[400] : Colors.grey[600],
+                                  color: AppColors.textGrey,
                                 ),
                               ),
                             ],
@@ -220,38 +231,34 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                 ),
               );
             }),
-            
-            const SizedBox(height: 8),
-            
-            // Custom URL option
             InkWell(
-              onTap: () {
-                setState(() => _selectedPreset = null);
-              },
-              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => _selectedPreset = null),
+              borderRadius: BorderRadius.circular(16),
               child: Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: _selectedPreset == null 
-                        ? const Color(0xFFE4002B) 
-                        : (isDark ? Colors.grey[700]! : Colors.grey[300]!),
+                    color: _selectedPreset == null
+                        ? AppColors.primary
+                        : (isDark
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : Colors.grey.shade300),
                     width: _selectedPreset == null ? 2 : 1,
                   ),
-                  borderRadius: BorderRadius.circular(12),
-                  color: _selectedPreset == null 
-                      ? const Color(0xFFE4002B).withValues(alpha: 0.05)
+                  borderRadius: BorderRadius.circular(16),
+                  color: _selectedPreset == null
+                      ? AppColors.primary.withValues(alpha: 0.08)
                       : null,
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      _selectedPreset == null 
-                          ? Icons.radio_button_checked 
-                          : Icons.radio_button_off,
-                      color: _selectedPreset == null 
-                          ? const Color(0xFFE4002B) 
-                          : Colors.grey,
+                      _selectedPreset == null
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      color: _selectedPreset == null
+                          ? AppColors.primary
+                          : AppColors.textGrey,
                       size: 20,
                     ),
                     const SizedBox(width: 12),
@@ -263,16 +270,16 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                             'Custom URL',
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
-                              color: _selectedPreset == null 
-                                  ? const Color(0xFFE4002B) 
+                              color: _selectedPreset == null
+                                  ? AppColors.primary
                                   : null,
                             ),
                           ),
-                          Text(
+                          const Text(
                             'Masukkan URL API manual',
                             style: TextStyle(
                               fontSize: 12,
-                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                              color: AppColors.textGrey,
                             ),
                           ),
                         ],
@@ -282,24 +289,16 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                 ),
               ),
             ),
-            
             const SizedBox(height: 16),
-            
-            // URL Input field
             TextField(
               controller: _urlController,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'API Base URL',
                 hintText: 'http://192.168.x.x:8000/api/v1',
-                prefixIcon: const Icon(Icons.link),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                filled: true,
+                prefixIcon: Icon(Icons.link_rounded, color: AppColors.primary),
               ),
               keyboardType: TextInputType.url,
               onChanged: (value) {
-                // Check if the entered URL matches any preset
                 bool matchesPreset = false;
                 for (final preset in _presets) {
                   if (preset['url'] == value) {
@@ -313,13 +312,12 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                 }
               },
             ),
-            
             const SizedBox(height: 8),
-            Text(
+            const Text(
               'Contoh: http://192.168.0.100:8000/api/v1',
               style: TextStyle(
                 fontSize: 11,
-                color: isDark ? Colors.grey[500] : Colors.grey[500],
+                color: AppColors.textGrey,
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -331,16 +329,18 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
           onPressed: _isLoading ? null : () => Navigator.of(context).pop(false),
           child: const Text('Batal'),
         ),
-        ElevatedButton(
+        FilledButton(
           onPressed: _isLoading ? null : _saveAndContinue,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE4002B),
-            foregroundColor: Colors.white,
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
           ),
           child: _isLoading
               ? const SizedBox(
-                  width: 20,
-                  height: 20,
+                  width: 18,
+                  height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor: AlwaysStoppedAnimation<Color>(Colors.white),

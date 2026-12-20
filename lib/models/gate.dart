@@ -59,4 +59,35 @@ class Gate {
 
   bool get isOpen => status == 'open';
   bool get isClosed => status == 'closed';
+
+  /// Mengubah objek Gate menjadi Map untuk tabel gates SQLite
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'nama_gerbang': namaGerbang,
+      'status': status,
+      'traffic_status': trafficStatus,
+      'cctv_url': cctvUrl,
+      'created_at': createdAt?.toIso8601String(),
+      'updated_at': updatedAt?.toIso8601String(),
+      'synced_at': DateTime.now().toIso8601String(),
+    };
+  }
+
+  /// Mengubah baris tabel gates SQLite menjadi objek Gate
+  factory Gate.fromMap(Map<String, dynamic> map) {
+    return Gate(
+      id: _parseInt(map['id']),
+      namaGerbang: map['nama_gerbang']?.toString() ?? '',
+      status: map['status']?.toString() ?? 'open',
+      trafficStatus: map['traffic_status']?.toString(),
+      cctvUrl: map['cctv_url']?.toString(),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.tryParse(map['updated_at'].toString())
+          : null,
+    );
+  }
 }

@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import '../../config/app_theme.dart';
+import '../../cubits/auth_cubit.dart';
+import '../../cubits/auth_state.dart';
+import '../../cubits/laporan_cubit.dart';
+import '../../cubits/laporan_state.dart';
+import '../../cubits/theme_cubit.dart';
 import '../../models/laporan.dart';
-import '../../services/laporan_service.dart';
-import 'laporan_form_screen.dart';
+import '../../widgets/curved_gradient_header.dart';
+import '../../widgets/info_view.dart';
+import '../../widgets/status_theme_bar.dart';
 import 'laporan_detail_screen.dart';
+import 'laporan_form_screen.dart';
+import 'satpam_laporan_dashboard_view.dart';
 
 class LaporanListScreen extends StatefulWidget {
   const LaporanListScreen({super.key});
@@ -13,224 +23,224 @@ class LaporanListScreen extends StatefulWidget {
 }
 
 class _LaporanListScreenState extends State<LaporanListScreen> {
-  List<Laporan> _laporanList = [];
-  bool _isLoading = true;
-  String? _error;
-
   @override
   void initState() {
     super.initState();
-    _loadData();
-  }
-
-  Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final cubit = context.read<LaporanCubit>();
+      final st = cubit.state;
+      if (st.reports.isEmpty && !st.isLoading && !st.isSyncing && st.lastSync == null) {
+        cubit.loadReports();
+      }
     });
-
-    try {
-      final data = await LaporanService.getAll();
-      setState(() {
-        _laporanList = data;
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _error = e.toString().replaceFirst('Exception: ', '');
-        _isLoading = false;
-      });
-    }
   }
 
-  Future<void> _deleteLaporan(Laporan laporan) async {
+  Future<void> _openCreateForm(BuildContext context) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const LaporanFormScreen()),
+    );
+  }
+
+  Future<void> _deleteLaporan(BuildContext context, Laporan laporan) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi Hapus'),
-        content: Text('Hapus laporan "${laporan.judul}"?'),
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        icon: const Icon(
+          Icons.delete_forever_rounded,
+          color: AppColors.danger,
+          size: 48,
+        ),
+        title: const Text('Hapus Laporan?'),
+        content: Text(
+          '"${laporan.judul}" akan dihapus permanen.',
+          textAlign: TextAlign.center,
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogCtx, false),
             child: const Text('Batal'),
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(dialogCtx, true),
             child: const Text('Hapus'),
           ),
         ],
       ),
     );
 
-    if (confirmed == true && laporan.id != null) {
-      try {
-        await LaporanService.delete(laporan.id!);
-        _loadData();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Laporan berhasil dihapus'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(e.toString().replaceFirst('Exception: ', '')),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
+    if (confirmed == true && laporan.id != null && context.mounted) {
+      await context.read<LaporanCubit>().deleteReport(laporan.id!);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Laporan Kerusakan'),
-        backgroundColor: const Color(0xFFE4002B),
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
-                      const SizedBox(height: 16),
-                      Text(
-                        _error!,
-                        style: TextStyle(color: Colors.grey[600]),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: _loadData,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Coba Lagi'),
-                      ),
-                    ],
-                  ),
-                )
-              : _laporanList.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.inbox, size: 64, color: Colors.grey[400]),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Belum ada laporan kerusakan',
-                            style: TextStyle(color: Colors.grey[600]),
-                          ),
-                        ],
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _loadData,
-                      child: ListView.builder(
-                        padding: const EdgeInsets.all(16),
-                        itemCount: _laporanList.length,
-                        itemBuilder: (context, index) {
-                          final laporan = _laporanList[index];
-                          return _buildLaporanCard(laporan);
-                        },
-                      ),
-                    ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const LaporanFormScreen()),
-          );
-          if (result == true) {
-            _loadData();
-          }
-        },
-        backgroundColor: const Color(0xFFE4002B),
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
-    );
-  }
+    ThemeCubit? themeCubit;
+    try {
+      themeCubit = context.watch<ThemeCubit>();
+    } catch (_) {
+      themeCubit = null;
+    }
 
-  Widget _buildLaporanCard(Laporan laporan) {
-    final dateFormat = DateFormat('dd MMM yyyy, HH:mm');
-    
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InkWell(
-        onTap: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => LaporanDetailScreen(laporan: laporan),
-            ),
-          );
-          if (result == true) {
-            _loadData();
-          }
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.build_circle,
-                      color: Colors.orange,
-                      size: 24,
+    return BlocBuilder<AuthCubit, AuthState>(
+      builder: (context, authState) {
+        final user = authState.user;
+        final isSatpam = user?.isSatpam == true;
+        final isAdmin = user?.isAdmin == true;
+        final showSvmDashboard = isSatpam || isAdmin;
+
+        return BlocBuilder<LaporanCubit, LaporanState>(
+          builder: (context, laporanState) {
+            final laporanCubit = context.read<LaporanCubit>();
+            final reports = laporanState.reports;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+
+            if (showSvmDashboard) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: Text(
+                    isAdmin
+                        ? 'Dashboard Kerusakan (Admin)'
+                        : 'Dashboard Kerusakan (Satpam)',
+                  ),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  flexibleSpace: Container(
+                    decoration: const BoxDecoration(
+                      gradient: AppColors.mainGradient,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
+                  actions: [
+                    if (themeCubit != null)
+                      IconButton(
+                        tooltip: isDark ? 'Mode terang' : 'Mode gelap',
+                        icon: Icon(
+                          isDark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
+                        ),
+                        onPressed: themeCubit.toggleTheme,
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.sync_rounded),
+                      tooltip: 'Muat Ulang',
+                      onPressed: () => laporanCubit.syncReports(notify: true),
+                    ),
+                  ],
+                ),
+                body: SatpamLaporanDashboardView(
+                  roleMode: isAdmin
+                      ? SvmDashboardRole.admin
+                      : SvmDashboardRole.satpam,
+                  liveReports: reports,
+                  isLoading: laporanState.isLoading,
+                  apiError: laporanState.errorText,
+                  onRefresh: () => laporanCubit.syncReports(notify: true),
+                  onOpenLaporanDetail: (laporan) async {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => LaporanDetailScreen(laporan: laporan),
+                      ),
+                    );
+                  },
+                ),
+                floatingActionButton: isAdmin
+                    ? FloatingActionButton.extended(
+                        onPressed: () => _openCreateForm(context),
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Buat Laporan'),
+                      )
+                    : null,
+              );
+            }
+
+            final activeCount = reports.where((l) {
+              final st = l.status?.toLowerCase();
+              return st == 'pending' ||
+                  st == 'validated' ||
+                  st == 'in_progress';
+            }).length;
+
+            return Scaffold(
+              floatingActionButton: FloatingActionButton.extended(
+                onPressed: () => _openCreateForm(context),
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.edit_rounded),
+                label: const Text('Buat Laporan'),
+              ),
+              body: Column(
+                children: [
+                  CurvedGradientHeader(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          laporan.judul,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
                         Row(
                           children: [
-                            Icon(Icons.location_on, size: 14, color: Colors.grey[600]),
-                            const SizedBox(width: 4),
+                            if (Navigator.canPop(context)) ...[
+                              HeaderCircleButton(
+                                icon: Icons.arrow_back_rounded,
+                                onTap: () => Navigator.pop(context),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Laporan Kerusakan',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'Pantau & laporkan fasilitas kampus',
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            HeaderCircleButton(
+                              icon: Icons.refresh_rounded,
+                              tooltip: 'Muat Ulang',
+                              onTap: () =>
+                                  laporanCubit.syncReports(notify: true),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
                             Expanded(
-                              child: Text(
-                                laporan.lokasi,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey[600],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              child: HeaderStatBox(
+                                icon: Icons.build_circle_rounded,
+                                value: '${reports.length}',
+                                label: 'Total Laporan',
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: HeaderStatBox(
+                                icon: Icons.pending_actions_rounded,
+                                value: '$activeCount',
+                                label: 'Dalam Proses',
                               ),
                             ),
                           ],
@@ -238,85 +248,297 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
                       ],
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    onSelected: (value) async {
-                      if (value == 'edit') {
-                        final result = await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => LaporanFormScreen(laporan: laporan),
-                          ),
-                        );
-                        if (result == true) {
-                          _loadData();
-                        }
-                      } else if (value == 'delete') {
-                        _deleteLaporan(laporan);
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'edit',
-                        child: Row(
-                          children: [
-                            Icon(Icons.edit, size: 20),
-                            SizedBox(width: 8),
-                            Text('Edit'),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(
-                          children: [
-                            Icon(Icons.delete, size: 20, color: Colors.red),
-                            SizedBox(width: 8),
-                            Text('Hapus', style: TextStyle(color: Colors.red)),
-                          ],
-                        ),
-                      ),
-                    ],
+                  StatusThemeBar(
+                    isOffline: laporanState.isOffline,
+                    isSyncing: laporanState.isSyncing,
+                    lastSync: laporanState.lastSync,
+                    onSync: () => laporanCubit.syncReports(notify: true),
+                  ),
+                  Expanded(
+                    child: laporanState.isLoading && reports.isEmpty
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.primary,
+                            ),
+                          )
+                        : laporanState.errorText != null && reports.isEmpty
+                            ? InfoView(
+                                icon: Icons.cloud_off_rounded,
+                                title: 'Oops, gagal terhubung',
+                                subtitle: laporanState.errorText!,
+                                buttonText: 'Coba Lagi',
+                                onPressed: laporanCubit.loadReports,
+                              )
+                            : reports.isEmpty
+                                ? RefreshIndicator(
+                                    color: AppColors.primary,
+                                    onRefresh: laporanCubit.loadReports,
+                                    child: ListView(
+                                      children: const [
+                                        SizedBox(height: 40),
+                                        InfoView(
+                                          icon: Icons.inbox_rounded,
+                                          title: 'Belum ada laporan',
+                                          subtitle:
+                                              'Tekan tombol Buat Laporan di kanan bawah untuk melapor kerusakan fasilitas.',
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : RefreshIndicator(
+                                    color: AppColors.primary,
+                                    onRefresh: () =>
+                                        laporanCubit.syncReports(notify: true),
+                                    child: ListView.builder(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        20,
+                                        16,
+                                        20,
+                                        100,
+                                      ),
+                                      itemCount: reports.length + 1,
+                                      itemBuilder: (context, index) {
+                                        if (index == 0) {
+                                          return const Padding(
+                                            padding:
+                                                EdgeInsets.only(bottom: 14),
+                                            child: Text(
+                                              'Daftar Laporan',
+                                              style: TextStyle(
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                        final laporan = reports[index - 1];
+                                        return _buildLaporanCard(
+                                          context,
+                                          laporan,
+                                          isDark,
+                                          index - 1,
+                                        );
+                                      },
+                                    ),
+                                  ),
                   ),
                 ],
               ),
-              if (laporan.deskripsi.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  laporan.deskripsi,
-                  style: TextStyle(color: Colors.grey[700]),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-              if (laporan.createdAt != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  dateFormat.format(laporan.createdAt!),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[500],
-                  ),
-                ),
-              ],
-              if (laporan.status != null) ...[
-                const SizedBox(height: 8),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildLaporanCard(
+    BuildContext context,
+    Laporan laporan,
+    bool isDark,
+    int index,
+  ) {
+    final dateFormat = DateFormat('dd MMM yyyy, HH:mm');
+    final accentColor = AppColors.cardColors[
+        (laporan.id ?? index) % AppColors.cardColors.length];
+    final initial =
+        laporan.judul.isEmpty ? '?' : laporan.judul[0].toUpperCase();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.softShadow(isDark),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => LaporanDetailScreen(laporan: laporan),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _getStatusColor(laporan.status!).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(6),
+                    color: accentColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    laporan.status!,
+                    initial,
                     style: TextStyle(
-                      fontSize: 12,
-                      color: _getStatusColor(laporan.status!),
-                      fontWeight: FontWeight.w500,
+                      color: accentColor,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              laporan.judul,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            padding: EdgeInsets.zero,
+                            iconSize: 20,
+                            onSelected: (value) async {
+                              if (value == 'edit') {
+                                await Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        LaporanFormScreen(laporan: laporan),
+                                  ),
+                                );
+                              } else if (value == 'delete') {
+                                _deleteLaporan(context, laporan);
+                              }
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.edit_rounded, size: 18),
+                                    SizedBox(width: 8),
+                                    Text('Edit'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.delete_rounded,
+                                      size: 18,
+                                      color: AppColors.danger,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Hapus',
+                                      style: TextStyle(color: AppColors.danger),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 14,
+                            color: AppColors.textGrey,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              laporan.lokasi,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textGrey,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (laporan.deskripsi.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          laporan.deskripsi,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            height: 1.4,
+                            color: AppColors.textGrey,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 14,
+                            color: AppColors.textGrey,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              laporan.createdAt != null
+                                  ? dateFormat.format(laporan.createdAt!)
+                                  : '-',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textGrey,
+                              ),
+                            ),
+                          ),
+                          if (laporan.hasFoto) ...[
+                            const Icon(
+                              Icons.image_rounded,
+                              size: 15,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          if (laporan.status != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _getStatusColor(laporan.status!)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                laporan.status!,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: _getStatusColor(laporan.status!),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -327,18 +549,23 @@ class _LaporanListScreenState extends State<LaporanListScreen> {
     switch (status.toLowerCase()) {
       case 'pending':
       case 'menunggu':
-        return Colors.orange;
+        return AppColors.warning;
+      case 'validated':
+      case 'tervalidasi':
+        return AppColors.info;
+      case 'in_progress':
       case 'proses':
       case 'diproses':
-        return Colors.blue;
+        return const Color(0xFF6366F1);
+      case 'completed':
       case 'selesai':
       case 'done':
-        return Colors.green;
+        return AppColors.success;
       case 'ditolak':
       case 'rejected':
-        return Colors.red;
+        return AppColors.danger;
       default:
-        return Colors.grey;
+        return AppColors.textGrey;
     }
   }
 }

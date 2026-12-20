@@ -8,6 +8,7 @@ class LostFound {
   final String lokasi;
   final String deskripsi;
   final String? _rawFoto; // Raw path from API
+  final String? localFoto; // Cached local file path for offline mode
   final String? status;
   final int? userId;
   final int? linkedLostId;
@@ -21,6 +22,7 @@ class LostFound {
     required this.lokasi,
     required this.deskripsi,
     String? foto,
+    this.localFoto,
     this.status,
     this.userId,
     this.linkedLostId,
@@ -43,6 +45,11 @@ class LostFound {
   
   /// Get raw foto path (for internal use)
   String? get rawFoto => _rawFoto;
+
+  /// True jika item memiliki URL foto atau file cache lokal.
+  bool get hasFoto =>
+      (foto != null && foto!.isNotEmpty) ||
+      (localFoto != null && localFoto!.isNotEmpty);
 
   /// Safe int parsing - handles both int and String from JSON
   static int? _parseInt(dynamic value) {
@@ -106,6 +113,8 @@ class LostFound {
     String? lokasi,
     String? deskripsi,
     String? foto,
+    String? localFoto,
+    bool clearLocalFoto = false,
     String? status,
     int? userId,
     int? linkedLostId,
@@ -119,6 +128,7 @@ class LostFound {
       lokasi: lokasi ?? this.lokasi,
       deskripsi: deskripsi ?? this.deskripsi,
       foto: foto ?? _rawFoto,
+      localFoto: clearLocalFoto ? null : (localFoto ?? this.localFoto),
       status: status ?? this.status,
       userId: userId ?? this.userId,
       linkedLostId: linkedLostId ?? this.linkedLostId,
@@ -129,4 +139,45 @@ class LostFound {
 
   bool get isLost => jenis == 'hilang';
   bool get isFound => jenis == 'ditemukan';
+
+  /// Mengubah objek LostFound menjadi Map untuk tabel lost_found SQLite
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'jenis': jenis,
+      'nama_barang': namaBarang,
+      'lokasi_ditemukan': lokasi,
+      'deskripsi': deskripsi,
+      'foto': _rawFoto,
+      'local_foto': localFoto,
+      'status': status,
+      'user_id': userId,
+      'linked_lost_id': linkedLostId,
+      'created_at': createdAt?.toIso8601String(),
+      'updated_at': updatedAt?.toIso8601String(),
+      'synced_at': DateTime.now().toIso8601String(),
+    };
+  }
+
+  /// Mengubah baris tabel lost_found SQLite menjadi objek LostFound
+  factory LostFound.fromMap(Map<String, dynamic> map) {
+    return LostFound(
+      id: _parseInt(map['id']),
+      jenis: map['jenis']?.toString() ?? 'hilang',
+      namaBarang: map['nama_barang']?.toString() ?? '',
+      lokasi: map['lokasi_ditemukan']?.toString() ?? '',
+      deskripsi: map['deskripsi']?.toString() ?? '',
+      foto: map['foto']?.toString(),
+      localFoto: map['local_foto']?.toString(),
+      status: map['status']?.toString(),
+      userId: _parseInt(map['user_id']),
+      linkedLostId: _parseInt(map['linked_lost_id']),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
+      updatedAt: map['updated_at'] != null
+          ? DateTime.tryParse(map['updated_at'].toString())
+          : null,
+    );
+  }
 }

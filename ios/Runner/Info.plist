@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Tel-U Control memerlukan akses kamera untuk mengambil foto bukti kerusakan atau barang Lost &amp; Found.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Tel-U Control memerlukan akses galeri untuk memilih foto bukti kerusakan atau barang Lost &amp; Found.</string>
 </dict>
 </plist>
