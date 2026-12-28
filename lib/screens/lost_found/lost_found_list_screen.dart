@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
+import '../../cubits/auth_cubit.dart';
 import '../../cubits/lost_found_cubit.dart';
 import '../../cubits/lost_found_state.dart';
 import '../../models/lost_found.dart';
@@ -23,6 +24,9 @@ class LostFoundListScreen extends StatefulWidget {
 class _LostFoundListScreenState extends State<LostFoundListScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _statusFilter = ''; // '' = Semua Aktif, 'open', 'claimed', 'resolved'
 
   @override
   void initState() {
@@ -52,7 +56,27 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _searchController.dispose();
     super.dispose();
+  }
+
+  List<LostFound> _applyFilters(List<LostFound> source, {String? jenis}) {
+    final q = _searchQuery.trim().toLowerCase();
+    return source.where((item) {
+      if (jenis != null && item.jenis != jenis) return false;
+      final st = (item.status ?? 'open').toLowerCase();
+      if (_statusFilter.isEmpty) {
+        if (st == 'resolved' || st == 'rejected') return false;
+      } else if (st != _statusFilter) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final hay =
+            '${item.namaBarang} ${item.lokasi} ${item.deskripsi}'.toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
+    }).toList();
   }
 
   Future<void> _deleteItem(BuildContext context, LostFound item) async {
@@ -93,6 +117,7 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
   Widget build(BuildContext context) {
     final topPadding = MediaQuery.of(context).padding.top;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currentUser = context.watch<AuthCubit>().state.user;
 
     return BlocBuilder<LostFoundCubit, LostFoundState>(
       builder: (context, state) {
@@ -100,12 +125,20 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
         final items = state.items;
         final lostCount = items.where((e) => e.isLost).length;
         final foundCount = items.where((e) => e.isFound).length;
+        final openCount =
+            items.where((e) => (e.status ?? 'open') == 'open').length;
+        final claimedCount =
+            items.where((e) => e.status == 'claimed').length;
+
+        final allFiltered = _applyFilters(items);
+        final lostFiltered = _applyFilters(items, jenis: 'hilang');
+        final foundFiltered = _applyFilters(items, jenis: 'ditemukan');
 
         return Scaffold(
           body: Column(
             children: [
               CurvedGradientHeader(
-                padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 24),
+                padding: EdgeInsets.fromLTRB(20, topPadding + 16, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -151,7 +184,7 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                     Row(
                       children: [
                         Expanded(
@@ -171,6 +204,20 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _MiniStatBadge(
+                          label: 'Open: $openCount',
+                          icon: Icons.lock_open_rounded,
+                        ),
+                        const SizedBox(width: 8),
+                        _MiniStatBadge(
+                          label: 'Diklaim: $claimedCount',
+                          icon: Icons.verified_outlined,
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -180,8 +227,86 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                 lastSync: state.lastSync,
                 onSync: () => cubit.syncItems(notify: true),
               ),
+              // Pencarian & Filter Status
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama barang, lokasi, atau deskripsi...',
+                        hintStyle: const TextStyle(fontSize: 13),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: Theme.of(context).cardColor,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: Colors.grey.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: Colors.grey.withValues(alpha: 0.2),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _StatusFilterChip(
+                            label: 'Status Aktif',
+                            selected: _statusFilter.isEmpty,
+                            onTap: () => setState(() => _statusFilter = ''),
+                          ),
+                          const SizedBox(width: 6),
+                          _StatusFilterChip(
+                            label: 'Open',
+                            selected: _statusFilter == 'open',
+                            onTap: () => setState(() => _statusFilter = 'open'),
+                          ),
+                          const SizedBox(width: 6),
+                          _StatusFilterChip(
+                            label: 'Claimed',
+                            selected: _statusFilter == 'claimed',
+                            onTap: () =>
+                                setState(() => _statusFilter = 'claimed'),
+                          ),
+                          const SizedBox(width: 6),
+                          _StatusFilterChip(
+                            label: 'Resolved',
+                            selected: _statusFilter == 'resolved',
+                            onTap: () =>
+                                setState(() => _statusFilter = 'resolved'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               Container(
-                margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: Theme.of(context).cardColor,
@@ -229,24 +354,36 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                             children: [
                               _buildList(
                                 context,
-                                items,
-                                'Belum ada data Lost & Found',
+                                allFiltered,
+                                _searchQuery.isNotEmpty ||
+                                        _statusFilter.isNotEmpty
+                                    ? 'Tidak ada barang sesuai filter'
+                                    : 'Belum ada data Lost & Found',
                                 isDark,
                                 cubit,
+                                currentUserId: currentUser?.id,
+                                isAdmin: currentUser?.isAdmin ?? false,
+                                isSatpam: currentUser?.isSatpam ?? false,
                               ),
                               _buildList(
                                 context,
-                                items.where((e) => e.isLost).toList(),
+                                lostFiltered,
                                 'Belum ada barang hilang',
                                 isDark,
                                 cubit,
+                                currentUserId: currentUser?.id,
+                                isAdmin: currentUser?.isAdmin ?? false,
+                                isSatpam: currentUser?.isSatpam ?? false,
                               ),
                               _buildList(
                                 context,
-                                items.where((e) => e.isFound).toList(),
+                                foundFiltered,
                                 'Belum ada barang temuan',
                                 isDark,
                                 cubit,
+                                currentUserId: currentUser?.id,
+                                isAdmin: currentUser?.isAdmin ?? false,
+                                isSatpam: currentUser?.isSatpam ?? false,
                               ),
                             ],
                           ),
@@ -275,8 +412,11 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
     List<LostFound> items,
     String emptyTitle,
     bool isDark,
-    LostFoundCubit cubit,
-  ) {
+    LostFoundCubit cubit, {
+    int? currentUserId,
+    bool isAdmin = false,
+    bool isSatpam = false,
+  }) {
     if (items.isEmpty) {
       return RefreshIndicator(
         color: AppColors.primary,
@@ -288,8 +428,9 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
             InfoView(
               icon: Icons.inventory_2_outlined,
               title: emptyTitle,
-              subtitle:
-                  'Tekan tombol Tambah Data di kanan bawah untuk melaporkan barang hilang atau temuan.',
+              subtitle: _searchQuery.isNotEmpty || _statusFilter.isNotEmpty
+                  ? 'Coba ubah kata kunci pencarian atau pilih Status Aktif.'
+                  : 'Tekan tombol Tambah Data di kanan bawah untuk melaporkan barang hilang atau temuan.',
             ),
           ],
         ),
@@ -308,6 +449,15 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
         itemBuilder: (context, index) {
           final item = items[index];
           final jenisColor = item.isLost ? AppColors.danger : AppColors.success;
+          final isOwner =
+              currentUserId != null && item.userId == currentUserId;
+          final canModify = currentUserId == null || isOwner || isAdmin;
+          final canResolve =
+              item.status != 'resolved' && (isOwner || isAdmin || isSatpam);
+          final canReportFound = item.isLost &&
+              (item.status ?? 'open') == 'open' &&
+              currentUserId != null &&
+              item.userId != currentUserId;
 
           return Container(
             decoration: BoxDecoration(
@@ -372,7 +522,11 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                                               item.status!.isNotEmpty)
                                             _PillTag(
                                               text: item.status!,
-                                              color: AppColors.info,
+                                              color: item.status == 'resolved'
+                                                  ? AppColors.success
+                                                  : item.status == 'claimed'
+                                                      ? AppColors.warning
+                                                      : AppColors.info,
                                             ),
                                         ],
                                       ),
@@ -389,58 +543,79 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                                     ],
                                   ),
                                 ),
-                                PopupMenuButton<String>(
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(
-                                    Icons.more_vert_rounded,
-                                    color: AppColors.textGrey,
-                                    size: 20,
-                                  ),
-                                  onSelected: (value) async {
-                                    if (value == 'edit') {
-                                      await Navigator.push<void>(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              LostFoundFormScreen(item: item),
+                                if (canModify || canResolve)
+                                  PopupMenuButton<String>(
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(
+                                      Icons.more_vert_rounded,
+                                      color: AppColors.textGrey,
+                                      size: 20,
+                                    ),
+                                    onSelected: (value) async {
+                                      if (value == 'edit') {
+                                        await Navigator.push<void>(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                LostFoundFormScreen(item: item),
+                                          ),
+                                        );
+                                      } else if (value == 'resolve' &&
+                                          item.id != null) {
+                                        await cubit.confirmReturn(item.id!);
+                                      } else if (value == 'delete') {
+                                        _deleteItem(context, item);
+                                      }
+                                    },
+                                    itemBuilder: (_) => [
+                                      if (canResolve)
+                                        const PopupMenuItem(
+                                          value: 'resolve',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.check_circle_outline_rounded,
+                                                size: 18,
+                                                color: AppColors.success,
+                                              ),
+                                              SizedBox(width: 8),
+                                              Text('Tandai Selesai'),
+                                            ],
+                                          ),
                                         ),
-                                      );
-                                    } else if (value == 'delete') {
-                                      _deleteItem(context, item);
-                                    }
-                                  },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: Row(
-                                        children: [
-                                          Icon(Icons.edit_rounded, size: 18),
-                                          SizedBox(width: 8),
-                                          Text('Edit'),
-                                        ],
-                                      ),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'delete',
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.delete_rounded,
-                                            size: 18,
-                                            color: AppColors.danger,
+                                      if (canModify)
+                                        const PopupMenuItem(
+                                          value: 'edit',
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.edit_rounded, size: 18),
+                                              SizedBox(width: 8),
+                                              Text('Edit'),
+                                            ],
                                           ),
-                                          SizedBox(width: 8),
-                                          Text(
-                                            'Hapus',
-                                            style: TextStyle(
-                                              color: AppColors.danger,
-                                            ),
+                                        ),
+                                      if (canModify)
+                                        const PopupMenuItem(
+                                          value: 'delete',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.delete_rounded,
+                                                size: 18,
+                                                color: AppColors.danger,
+                                              ),
+                                              SizedBox(width: 8),
+                                              Text(
+                                                'Hapus',
+                                                style: TextStyle(
+                                                  color: AppColors.danger,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                        ),
+                                    ],
+                                  ),
                               ],
                             ),
                             Row(
@@ -499,12 +674,36 @@ class _LostFoundListScreenState extends State<LostFoundListScreen>
                                     ),
                                   ),
                                 ),
-                                if (item.hasFoto)
+                                if (item.hasFoto) ...[
                                   const Icon(
                                     Icons.photo_camera_outlined,
                                     size: 16,
                                     color: AppColors.textGrey,
                                   ),
+                                  const SizedBox(width: 8),
+                                ],
+                                _PillTag(
+                                  text: 'Detail & Klaim',
+                                  color: AppColors.primary,
+                                ),
+                                if (canReportFound && item.id != null) ...[
+                                  const SizedBox(width: 6),
+                                  GestureDetector(
+                                    onTap: () => Navigator.push<void>(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => LostFoundFormScreen(
+                                          initialJenis: 'ditemukan',
+                                          initialLinkedLostId: item.id,
+                                        ),
+                                      ),
+                                    ),
+                                    child: const _PillTag(
+                                      text: 'Temukan',
+                                      color: AppColors.success,
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ],
@@ -544,6 +743,69 @@ class _PillTag extends StatelessWidget {
           fontWeight: FontWeight.bold,
         ),
       ),
+    );
+  }
+}
+
+class _MiniStatBadge extends StatelessWidget {
+  final String label;
+  final IconData icon;
+
+  const _MiniStatBadge({required this.label, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Colors.white),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusFilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _StatusFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+          color: selected ? Colors.white : null,
+        ),
+      ),
+      selected: selected,
+      selectedColor: AppColors.primary,
+      onSelected: (_) => onTap(),
+      visualDensity: VisualDensity.compact,
     );
   }
 }

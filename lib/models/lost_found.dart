@@ -1,4 +1,5 @@
 import '../config/api_config.dart';
+import 'lost_found_claim.dart';
 
 /// Lost & Found item model
 class LostFound {
@@ -11,7 +12,13 @@ class LostFound {
   final String? localFoto; // Cached local file path for offline mode
   final String? status;
   final int? userId;
+  final String? reporterName;
+  final String? reporterPhone;
+  final String? reporterEmail;
+  final String? reporterRole;
   final int? linkedLostId;
+  final LostFound? linkedLostItem;
+  final List<LostFoundClaim>? claims;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -25,7 +32,13 @@ class LostFound {
     this.localFoto,
     this.status,
     this.userId,
+    this.reporterName,
+    this.reporterPhone,
+    this.reporterEmail,
+    this.reporterRole,
     this.linkedLostId,
+    this.linkedLostItem,
+    this.claims,
     this.createdAt,
     this.updatedAt,
   }) : _rawFoto = foto;
@@ -65,12 +78,27 @@ class LostFound {
     
     if (ApiConfig.isProductionServer()) {
       // Production: use 'foto' field (raw path) and construct URL ourselves
-      rawImagePath = json['foto']?.toString();
+      rawImagePath = json['foto']?.toString() ?? json['foto_url']?.toString();
     } else {
       // Local: try foto_url first (full URL from accessor), fallback to foto
       rawImagePath = json['foto_url']?.toString() ?? json['foto']?.toString();
     }
-    
+
+    final userObj = json['user'] is Map
+        ? Map<String, dynamic>.from(json['user'] as Map)
+        : null;
+    final linkedObj = json['linked_lost_item'] is Map
+        ? LostFound.fromJson(
+            Map<String, dynamic>.from(json['linked_lost_item'] as Map),
+          )
+        : null;
+    final claimsList = json['claims'] is List
+        ? (json['claims'] as List)
+            .whereType<Map>()
+            .map((m) => LostFoundClaim.fromJson(Map<String, dynamic>.from(m)))
+            .toList()
+        : null;
+
     return LostFound(
       id: _parseInt(json['id']),
       jenis: json['jenis']?.toString() ?? 'hilang',
@@ -81,13 +109,19 @@ class LostFound {
       deskripsi: json['deskripsi']?.toString() ?? '',
       foto: rawImagePath,
       status: json['status']?.toString(),
-      userId: _parseInt(json['user_id']),
+      userId: _parseInt(json['user_id']) ?? _parseInt(userObj?['id']),
+      reporterName: userObj?['name']?.toString(),
+      reporterPhone: userObj?['phone']?.toString(),
+      reporterEmail: userObj?['email']?.toString(),
+      reporterRole: userObj?['role']?.toString(),
       linkedLostId: _parseInt(json['linked_lost_id']),
-      createdAt: json['created_at'] != null 
-          ? DateTime.tryParse(json['created_at'].toString()) 
+      linkedLostItem: linkedObj,
+      claims: claimsList,
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())
           : null,
-      updatedAt: json['updated_at'] != null 
-          ? DateTime.tryParse(json['updated_at'].toString()) 
+      updatedAt: json['updated_at'] != null
+          ? DateTime.tryParse(json['updated_at'].toString())
           : null,
     );
   }
@@ -117,7 +151,13 @@ class LostFound {
     bool clearLocalFoto = false,
     String? status,
     int? userId,
+    String? reporterName,
+    String? reporterPhone,
+    String? reporterEmail,
+    String? reporterRole,
     int? linkedLostId,
+    LostFound? linkedLostItem,
+    List<LostFoundClaim>? claims,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -131,7 +171,13 @@ class LostFound {
       localFoto: clearLocalFoto ? null : (localFoto ?? this.localFoto),
       status: status ?? this.status,
       userId: userId ?? this.userId,
+      reporterName: reporterName ?? this.reporterName,
+      reporterPhone: reporterPhone ?? this.reporterPhone,
+      reporterEmail: reporterEmail ?? this.reporterEmail,
+      reporterRole: reporterRole ?? this.reporterRole,
       linkedLostId: linkedLostId ?? this.linkedLostId,
+      linkedLostItem: linkedLostItem ?? this.linkedLostItem,
+      claims: claims ?? this.claims,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

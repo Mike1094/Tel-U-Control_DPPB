@@ -13,8 +13,14 @@ import '../../widgets/image_picker_field.dart';
 class LostFoundFormScreen extends StatefulWidget {
   final LostFound? item;
   final String? initialJenis; // 'hilang' or 'ditemukan'
+  final int? initialLinkedLostId;
 
-  const LostFoundFormScreen({super.key, this.item, this.initialJenis});
+  const LostFoundFormScreen({
+    super.key,
+    this.item,
+    this.initialJenis,
+    this.initialLinkedLostId,
+  });
 
   @override
   State<LostFoundFormScreen> createState() => _LostFoundFormScreenState();
@@ -28,6 +34,7 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
   final ImagePicker _picker = ImagePicker();
   File? _selectedImage;
   late String _jenis;
+  int? _linkedLostId;
 
   bool get isEdit => widget.item != null;
 
@@ -35,6 +42,7 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
   void initState() {
     super.initState();
     _jenis = widget.item?.jenis ?? widget.initialJenis ?? 'hilang';
+    _linkedLostId = widget.item?.linkedLostId ?? widget.initialLinkedLostId;
     if (widget.item != null) {
       _namaController.text = widget.item!.namaBarang;
       _lokasiController.text = widget.item!.lokasi;
@@ -72,6 +80,7 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
       lokasi: _lokasiController.text.trim(),
       deskripsi: _deskripsiController.text.trim(),
       status: widget.item?.status,
+      linkedLostId: _jenis == 'ditemukan' ? _linkedLostId : null,
     );
 
     final bool success;
@@ -96,6 +105,14 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final allItems = context.watch<LostFoundCubit>().state.items;
+    final openLostItems = allItems
+        .where(
+          (i) => i.isLost && (i.status ?? 'open') == 'open' && i.id != null,
+        )
+        .toList();
+    final validLinkedValue =
+        openLostItems.any((i) => i.id == _linkedLostId) ? _linkedLostId : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -161,7 +178,10 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
                             icon: Icons.search_off_rounded,
                             color: AppColors.danger,
                             selected: _jenis == 'hilang',
-                            onTap: () => setState(() => _jenis = 'hilang'),
+                            onTap: () => setState(() {
+                              _jenis = 'hilang';
+                              _linkedLostId = null;
+                            }),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -228,6 +248,41 @@ class _LostFoundFormScreenState extends State<LostFoundFormScreen> {
                         return null;
                       },
                     ),
+                    if (_jenis == 'ditemukan' &&
+                        !isEdit &&
+                        openLostItems.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<int?>(
+                        initialValue: validLinkedValue,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: 'Terkait Laporan Hilang (Opsional)',
+                          prefixIcon: const Icon(Icons.link_rounded),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        items: [
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text(
+                              '-- Tidak ditautkan --',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          ...openLostItems.map(
+                            (lost) => DropdownMenuItem<int?>(
+                              value: lost.id,
+                              child: Text(
+                                '${lost.namaBarang} - ${lost.lokasi}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (val) => setState(() => _linkedLostId = val),
+                      ),
+                    ],
                   ],
                 ),
               ),

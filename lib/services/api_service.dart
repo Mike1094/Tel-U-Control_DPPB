@@ -146,6 +146,34 @@ class ApiService {
     }
   }
 
+  /// PATCH request
+  static Future<dynamic> patch(
+    String endpoint,
+    Map<String, dynamic> data, {
+    bool withAuth = true,
+  }) async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final headers = await _getHeaders(withAuth: withAuth);
+
+      final response = await http
+          .patch(uri, headers: headers, body: jsonEncode(data))
+          .timeout(ApiConfig.timeout);
+
+      return _handleResponse(response);
+    } on ApiException {
+      rethrow;
+    } on SocketException catch (e) {
+      throw ApiException('Tidak dapat terhubung ke server: ${e.message}', 0);
+    } on TimeoutException {
+      throw const ApiException('Koneksi timeout, coba lagi', 0);
+    } on HandshakeException catch (e) {
+      throw ApiException('SSL Error: ${e.message}', 0);
+    } catch (e) {
+      throw ApiException('Gagal terhubung: $e', 0);
+    }
+  }
+
   /// DELETE request
   static Future<dynamic> delete(
     String endpoint, {
